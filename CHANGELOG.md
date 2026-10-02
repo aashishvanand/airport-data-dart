@@ -1,3 +1,9 @@
+## 1.0.3
+
+- Sync airport data with airport-data-js (18,776 airports; adds BFY, CSW, DJT, IVD, LSG, TVT and includes upstream data corrections)
+- Missing `elevation_ft` / `runway_length` values in the source data are now `null` (still exposed as empty strings)
+- Bump `lints` dev dependency to ^6.0.0
+
 ## 1.0.2
 
 - Add CI/CD workflows for automated testing and pub.dev publishing
