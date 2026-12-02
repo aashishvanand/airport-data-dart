@@ -20,6 +20,9 @@ class Airport {
     required this.flightradar24Url,
     required this.radarboxUrl,
     required this.flightawareUrl,
+    this.faaCode = '',
+    this.city = '',
+    this.cityCode = '',
     this.distance,
   });
 
@@ -44,6 +47,9 @@ class Airport {
       flightradar24Url: (json['flightradar24_url'] ?? '').toString(),
       radarboxUrl: (json['radarbox_url'] ?? '').toString(),
       flightawareUrl: (json['flightaware_url'] ?? '').toString(),
+      faaCode: (json['faa_code'] ?? '').toString(),
+      city: (json['city'] ?? '').toString(),
+      cityCode: (json['city_code'] ?? '').toString(),
     );
   }
 
@@ -56,7 +62,8 @@ class Airport {
   /// Timezone identifier (e.g., "Asia/Singapore").
   final String time;
 
-  /// UTC offset in hours.
+  /// UTC offset in hours. A July snapshot that ignores daylight saving time;
+  /// use `AirportData.getUtcOffset` for the offset at a given moment.
   final num utc;
 
   /// 2-letter ISO country code.
@@ -101,6 +108,17 @@ class Airport {
   /// FlightAware tracking URL.
   final String flightawareUrl;
 
+  /// FAA location identifier for US airports whose FAA code is not a
+  /// 4-character ICAO code (e.g. "80F"). Empty otherwise.
+  final String faaCode;
+
+  /// City or municipality served (e.g. "New York"). Empty when unknown.
+  final String city;
+
+  /// IATA city/metro area code (e.g. "NYC" for JFK, LGA and EWR). Equals the
+  /// airport's own IATA code for single-airport cities. Empty when unknown.
+  final String cityCode;
+
   /// Optional distance field populated by proximity searches.
   final double? distance;
 
@@ -125,6 +143,9 @@ class Airport {
       flightradar24Url: flightradar24Url,
       radarboxUrl: radarboxUrl,
       flightawareUrl: flightawareUrl,
+      faaCode: faaCode,
+      city: city,
+      cityCode: cityCode,
       distance: distance,
     );
   }
@@ -150,7 +171,12 @@ class Airport {
       'flightradar24_url': flightradar24Url,
       'radarbox_url': radarboxUrl,
       'flightaware_url': flightawareUrl,
+      'city': city,
+      'city_code': cityCode,
     };
+    if (faaCode.isNotEmpty) {
+      map['faa_code'] = faaCode;
+    }
     if (distance != null) {
       map['distance'] = distance;
     }

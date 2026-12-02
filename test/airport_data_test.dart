@@ -399,7 +399,7 @@ void main() {
     test('should return false for incorrect format', () {
       expect(AirportData.validateIataCode('ABCD'), isFalse);
       expect(AirportData.validateIataCode('AB'), isFalse);
-      expect(AirportData.validateIataCode('abc'), isFalse);
+      expect(AirportData.validateIataCode('a1c'), isFalse);
       expect(AirportData.validateIataCode(''), isFalse);
     });
   });

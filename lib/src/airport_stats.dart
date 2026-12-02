@@ -155,6 +155,9 @@ class AirportFilter {
     this.type,
     this.hasScheduledService,
     this.minRunwayFt,
+    this.city,
+    this.cityCode,
+    this.faaCode,
   });
 
   final String? countryCode;
@@ -162,4 +165,14 @@ class AirportFilter {
   final String? type;
   final bool? hasScheduledService;
   final int? minRunwayFt;
+
+  /// Exact city name (use `AirportData.getAirportsByCity` for a
+  /// case/accent-insensitive match).
+  final String? city;
+
+  /// IATA city/metro code (e.g. "NYC"), case-insensitive.
+  final String? cityCode;
+
+  /// FAA location identifier (e.g. "80F"), case-insensitive.
+  final String? faaCode;
 }
