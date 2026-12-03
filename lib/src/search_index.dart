@@ -149,8 +149,9 @@ class SearchIndex {
   List<Airport> sortedByImportance(List<int> indices) {
     final positions = List<int>.generate(indices.length, (i) => i);
     positions.sort((x, y) {
-      final byScore =
-          _importance[indices[y]].compareTo(_importance[indices[x]]);
+      final byScore = _importance[indices[y]].compareTo(
+        _importance[indices[x]],
+      );
       return byScore != 0 ? byScore : x.compareTo(y);
     });
     return [for (final p in positions) airports[indices[p]]];
@@ -259,8 +260,9 @@ class SearchIndex {
       } else if (key.name.startsWith(q)) {
         score = 6500;
         matchType = SearchMatchType.name;
-      } else if (qTokens
-          .every((t) => key.nameTokens.any((n) => n.startsWith(t)))) {
+      } else if (qTokens.every(
+        (t) => key.nameTokens.any((n) => n.startsWith(t)),
+      )) {
         score = 5000;
         matchType = SearchMatchType.name;
       } else if (key.name.contains(q)) {

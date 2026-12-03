@@ -13,6 +13,7 @@
   needs at least 2 characters.
 - `searchByName` is accent-insensitive and needs at least 2 letters or digits.
 - `findNearbyAirports` and `getAirportsByType` accept an optional `limit`.
+- Minimum Dart SDK is now 3.10 (required by `package:timezone` 0.11). Dependencies and CI actions updated to latest.
 - `AirportFilter` gains `city`, `cityCode` and `faaCode`.
 - Codes are trimmed and case-insensitive everywhere: `validateIataCode('sin')` and `validateIcaoCode('wsss')` now
   return `true`.

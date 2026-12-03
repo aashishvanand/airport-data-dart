@@ -74,7 +74,8 @@ class AirportData {
     final normalized = normalizeText(query);
     if (normalized.length < 2) {
       throw ArgumentError(
-          'Search query must contain at least 2 letters or digits');
+        'Search query must contain at least 2 letters or digits',
+      );
     }
 
     final index = DataLoader.searchIndex;
@@ -119,7 +120,8 @@ class AirportData {
     }
     if (normalizeText(query).length < 2) {
       throw ArgumentError(
-          'Search query must contain at least 2 letters or digits');
+        'Search query must contain at least 2 letters or digits',
+      );
     }
     if (limit < 1 || limit > 100) {
       throw ArgumentError('Invalid limit. Must be between 1 and 100');
@@ -127,14 +129,16 @@ class AirportData {
     if (types != null &&
         (types.isEmpty || types.any((t) => t.trim().isEmpty))) {
       throw ArgumentError(
-          'Invalid types. Expected a non-empty list of airport type strings');
+        'Invalid types. Expected a non-empty list of airport type strings',
+      );
     }
     String? country;
     if (countryCode != null) {
       final cc = countryCode.trim();
       if (!RegExp(r'^[A-Za-z]{2}$').hasMatch(cc)) {
         throw ArgumentError(
-            "Invalid countryCode. Expected a 2-letter country code, e.g. 'GB'");
+          "Invalid countryCode. Expected a 2-letter country code, e.g. 'GB'",
+        );
       }
       country = cc.toUpperCase();
     }
@@ -186,7 +190,8 @@ class AirportData {
     final code = cityCode.trim().toUpperCase();
     if (!RegExp(r'^[A-Z]{3}$').hasMatch(code)) {
       throw ArgumentError(
-          "Invalid city code format. Please provide a 3-letter code, e.g. 'NYC'");
+        "Invalid city code format. Please provide a 3-letter code, e.g. 'NYC'",
+      );
     }
     return DataLoader.searchIndex.byCityCode(code);
   }
@@ -462,7 +467,8 @@ class AirportData {
       return tz.getLocation(airport.time);
     } on tz.LocationNotFoundException {
       throw ArgumentError(
-          "Unknown time zone '${airport.time}' for airport $code");
+        "Unknown time zone '${airport.time}' for airport $code",
+      );
     }
   }
 
@@ -499,10 +505,10 @@ class AirportData {
     // The standard offset is the lower of the January/July offsets (works in
     // both hemispheres). When they agree, any other offset is a temporary
     // shift such as Morocco's Ramadan change, which is a negative DST.
-    int offsetAt(int month) =>
-        tz.TZDateTime.from(DateTime.utc(local.year, month), location)
-            .timeZoneOffset
-            .inSeconds;
+    int offsetAt(int month) => tz.TZDateTime.from(
+      DateTime.utc(local.year, month),
+      location,
+    ).timeZoneOffset.inSeconds;
     final standard = min(offsetAt(1), offsetAt(7));
 
     final minutes = offset.abs() ~/ 60;
@@ -567,11 +573,13 @@ class AirportData {
     return AirportLinks(
       website: airport.website.isNotEmpty ? airport.website : null,
       wikipedia: airport.wikipedia.isNotEmpty ? airport.wikipedia : null,
-      flightradar24:
-          airport.flightradar24Url.isNotEmpty ? airport.flightradar24Url : null,
+      flightradar24: airport.flightradar24Url.isNotEmpty
+          ? airport.flightradar24Url
+          : null,
       radarbox: airport.radarboxUrl.isNotEmpty ? airport.radarboxUrl : null,
-      flightaware:
-          airport.flightawareUrl.isNotEmpty ? airport.flightawareUrl : null,
+      flightaware: airport.flightawareUrl.isNotEmpty
+          ? airport.flightawareUrl
+          : null,
     );
   }
 
@@ -590,8 +598,9 @@ class AirportData {
   /// ```
   static AirportCountryStats getAirportStatsByCountry(String countryCode) {
     final code = countryCode.toUpperCase();
-    final airports =
-        DataLoader.loadAirports().where((a) => a.countryCode == code).toList();
+    final airports = DataLoader.loadAirports()
+        .where((a) => a.countryCode == code)
+        .toList();
 
     if (airports.isEmpty) {
       throw StateError('No airports found for country code: $countryCode');
@@ -613,8 +622,9 @@ class AirportData {
     String continentCode,
   ) {
     final code = continentCode.toUpperCase();
-    final airports =
-        DataLoader.loadAirports().where((a) => a.continent == code).toList();
+    final airports = DataLoader.loadAirports()
+        .where((a) => a.continent == code)
+        .toList();
 
     if (airports.isEmpty) {
       throw StateError('No airports found for continent code: $continentCode');
@@ -638,8 +648,9 @@ class AirportData {
     String sortBy = 'runway',
   ]) {
     final code = continentCode.toUpperCase();
-    final airports =
-        DataLoader.loadAirports().where((a) => a.continent == code).toList();
+    final airports = DataLoader.loadAirports()
+        .where((a) => a.continent == code)
+        .toList();
 
     if (sortBy == 'elevation') {
       airports.sort((a, b) {
@@ -890,7 +901,8 @@ class AirportData {
     final dLat = _degToRad(lat2 - lat1);
     final dLon = _degToRad(lon2 - lon1);
 
-    final a = sin(dLat / 2) * sin(dLat / 2) +
+    final a =
+        sin(dLat / 2) * sin(dLat / 2) +
         cos(_degToRad(lat1)) *
             cos(_degToRad(lat2)) *
             sin(dLon / 2) *

@@ -5,20 +5,21 @@ import 'package:test/test.dart';
 
 String code(Airport a) => a.iata.isEmpty ? a.icao : a.iata;
 List<String> codes(Iterable<Airport> airports) => airports.map(code).toList();
-List<String> search(String query,
-        {int limit = 6,
-        bool scheduledOnly = false,
-        List<String>? types,
-        String? countryCode,
-        bool fuzzy = true}) =>
-    AirportData.search(query,
-            limit: limit,
-            scheduledOnly: scheduledOnly,
-            types: types,
-            countryCode: countryCode,
-            fuzzy: fuzzy)
-        .map((r) => code(r.airport))
-        .toList();
+List<String> search(
+  String query, {
+  int limit = 6,
+  bool scheduledOnly = false,
+  List<String>? types,
+  String? countryCode,
+  bool fuzzy = true,
+}) => AirportData.search(
+  query,
+  limit: limit,
+  scheduledOnly: scheduledOnly,
+  types: types,
+  countryCode: countryCode,
+  fuzzy: fuzzy,
+).map((r) => code(r.airport)).toList();
 
 void main() {
   test('normalizes text like airport-data-js', () {
@@ -28,8 +29,10 @@ void main() {
       'São Paulo': 'sao paulo', '  New-York!': 'new york', 'éte': 'ete',
       'Hồ Chí Minh': 'ho chi minh',
     };
-    cases.forEach((input, expected) =>
-        expect(normalizeText(input), expected, reason: input));
+    cases.forEach(
+      (input, expected) =>
+          expect(normalizeText(input), expected, reason: input),
+    );
   });
 
   test('search ranking matches airport-data-js', () {
@@ -52,7 +55,8 @@ void main() {
       'kiev': ['KBP', 'IEV', 'GML', 'KEL'],
     };
     cases.forEach(
-        (query, expected) => expect(search(query), expected, reason: query));
+      (query, expected) => expect(search(query), expected, reason: query),
+    );
 
     final ny = AirportData.search('New York');
     expect(ny[0].score, 8129.57);
@@ -64,27 +68,44 @@ void main() {
   });
 
   test('search options and validation', () {
+    expect(search('paris', limit: 3, scheduledOnly: true), [
+      'ORY',
+      'CDG',
+      'BVA',
+    ]);
     expect(
-        search('paris', limit: 3, scheduledOnly: true), ['ORY', 'CDG', 'BVA']);
-    expect(
-        search('london',
-            limit: 10, countryCode: 'gb', types: ['large_airport']),
-        ['LHR', 'LGW', 'STN', 'LTN', 'LCY']);
+      search('london', limit: 10, countryCode: 'gb', types: ['large_airport']),
+      ['LHR', 'LGW', 'STN', 'LTN', 'LCY'],
+    );
     expect(search('frankfrut', fuzzy: false), isEmpty);
 
     expect(() => AirportData.search('!!'), throwsArgumentError);
     expect(() => AirportData.search('a' * 101), throwsArgumentError);
     expect(() => AirportData.search('paris', limit: 0), throwsArgumentError);
     expect(() => AirportData.search('paris', limit: 101), throwsArgumentError);
-    expect(() => AirportData.search('paris', countryCode: 'GBR'),
-        throwsArgumentError);
     expect(
-        () => AirportData.search('paris', types: [' ']), throwsArgumentError);
+      () => AirportData.search('paris', countryCode: 'GBR'),
+      throwsArgumentError,
+    );
+    expect(
+      () => AirportData.search('paris', types: [' ']),
+      throwsArgumentError,
+    );
   });
 
   test('autocomplete uses search ranking', () {
-    expect(codes(AirportData.getAutocompleteSuggestions('Lon')),
-        ['LHR', 'LGW', 'STN', 'LTN', 'LCY', 'SEN', 'QQW', 'BQH', 'QQS', 'QQK']);
+    expect(codes(AirportData.getAutocompleteSuggestions('Lon')), [
+      'LHR',
+      'LGW',
+      'STN',
+      'LTN',
+      'LCY',
+      'SEN',
+      'QQW',
+      'BQH',
+      'QQS',
+      'QQK',
+    ]);
     expect(codes(AirportData.getAutocompleteSuggestions('EGL')), [
       'EGL',
       'LFDE',
@@ -95,10 +116,18 @@ void main() {
       'WIHI',
       'LHR',
       'LCY',
-      'EGLJ'
+      'EGLJ',
     ]);
-    expect(codes(AirportData.getAutocompleteSuggestions('zur')),
-        ['ZRH', 'LSMD', 'NCE', 'ERZ', 'SZY', 'SLSU', 'EPRD', 'RKZ']);
+    expect(codes(AirportData.getAutocompleteSuggestions('zur')), [
+      'ZRH',
+      'LSMD',
+      'NCE',
+      'ERZ',
+      'SZY',
+      'SLSU',
+      'EPRD',
+      'RKZ',
+    ]);
     expect(AirportData.getAutocompleteSuggestions('L'), isEmpty);
   });
 
@@ -127,7 +156,7 @@ void main() {
       'TSS',
       'JRA',
       'NYS',
-      'JRB'
+      'JRB',
     ]);
     expect(codes(AirportData.getAirportsByCityCode('lon')), [
       'LHR',
@@ -141,10 +170,14 @@ void main() {
       'QQS',
       'QQK',
       'QQP',
-      'QQU'
+      'QQU',
     ]);
-    expect(codes(AirportData.getAirportsByCityCode('TYO')),
-        ['NRT', 'HND', 'OKO', 'TYQ']);
+    expect(codes(AirportData.getAirportsByCityCode('TYO')), [
+      'NRT',
+      'HND',
+      'OKO',
+      'TYQ',
+    ]);
     expect(AirportData.getAirportsByCityCode('ZZZ'), isEmpty);
     expect(() => AirportData.getAirportsByCityCode('NY'), throwsArgumentError);
   });
@@ -157,12 +190,18 @@ void main() {
   test('nearby and type limits', () {
     expect(AirportData.findNearbyAirports(51.5074, -0.1278, 50).length, 26);
     expect(
-        codes(AirportData.findNearbyAirports(51.5074, -0.1278, 50, limit: 3)),
-        ['QQW', 'QQU', 'QQS']);
+      codes(AirportData.findNearbyAirports(51.5074, -0.1278, 50, limit: 3)),
+      ['QQW', 'QQU', 'QQS'],
+    );
     expect(
-        AirportData.findNearbyAirports(-16.8, -179.99, 100).first.iata, 'TVU');
-    expect(codes(AirportData.getAirportsByType('large_airport', limit: 3)),
-        ['AAL', 'ABE', 'ABQ']);
+      AirportData.findNearbyAirports(-16.8, -179.99, 100).first.iata,
+      'TVU',
+    );
+    expect(codes(AirportData.getAirportsByType('large_airport', limit: 3)), [
+      'AAL',
+      'ABE',
+      'ABQ',
+    ]);
     expect(AirportData.getAirportsByType('airport', limit: 5).length, 5);
   });
 
@@ -172,7 +211,9 @@ void main() {
     expect(faa.length, 1);
     expect([faa[0].iata, faa[0].icao, faa[0].faaCode], ['ATE', '', '80F']);
     expect(
-        AirportData.getAirportCount(const AirportFilter(cityCode: 'nyc')), 11);
+      AirportData.getAirportCount(const AirportFilter(cityCode: 'nyc')),
+      11,
+    );
     final lhr = AirportData.getAirportByIata(' lhr ').first;
     expect([lhr.icao, lhr.city, lhr.cityCode], ['EGLL', 'London', 'LON']);
     expect(AirportData.validateIataCode('sin'), isTrue);
@@ -184,14 +225,17 @@ void main() {
 
   test('time helpers follow daylight saving time', () {
     expect(
-        AirportData.getUtcOffset('JFK', DateTime.parse('2026-07-01T12:00:00Z')),
-        -4);
+      AirportData.getUtcOffset('JFK', DateTime.parse('2026-07-01T12:00:00Z')),
+      -4,
+    );
     expect(
-        AirportData.getUtcOffset('jfk', DateTime.parse('2026-12-01T12:00:00Z')),
-        -5);
+      AirportData.getUtcOffset('jfk', DateTime.parse('2026-12-01T12:00:00Z')),
+      -5,
+    );
     expect(
-        AirportData.getUtcOffset('DEL', DateTime.parse('2026-01-01T00:00:00Z')),
-        5.5);
+      AirportData.getUtcOffset('DEL', DateTime.parse('2026-01-01T00:00:00Z')),
+      5.5,
+    );
     expect(() => AirportData.getUtcOffset('ZZZ'), throwsArgumentError);
 
     final cases = [
@@ -201,7 +245,7 @@ void main() {
         'Europe/London',
         '2026-07-01T13:00:00+01:00',
         1.0,
-        true
+        true,
       ),
       (
         'KJFK',
@@ -209,7 +253,7 @@ void main() {
         'America/New_York',
         '2026-11-10T07:00:00-05:00',
         -5.0,
-        false
+        false,
       ),
       (
         'SYD',
@@ -217,7 +261,7 @@ void main() {
         'Australia/Sydney',
         '2026-01-15T11:00:00+11:00',
         11.0,
-        true
+        true,
       ),
       (
         'CMN',
@@ -225,7 +269,7 @@ void main() {
         'Africa/Casablanca',
         '2026-03-01T12:00:00+00:00',
         0.0,
-        true
+        true,
       ),
     ];
     for (final (airport, at, zone, iso, offset, dst) in cases) {
@@ -240,11 +284,17 @@ void main() {
     }
 
     final nrt = DateTime.parse('2026-11-10T00:00:00Z');
-    expect(AirportData.formatAirportTime('NRT', date: nrt),
-        'Nov 10, 2026, 9:00 AM');
     expect(
-        AirportData.formatAirportTime('NRT',
-            date: nrt, formatter: (t) => '${t.hour}:${t.minute}'),
-        '9:0');
+      AirportData.formatAirportTime('NRT', date: nrt),
+      'Nov 10, 2026, 9:00 AM',
+    );
+    expect(
+      AirportData.formatAirportTime(
+        'NRT',
+        date: nrt,
+        formatter: (t) => '${t.hour}:${t.minute}',
+      ),
+      '9:0',
+    );
   });
 }

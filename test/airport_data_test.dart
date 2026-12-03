@@ -140,8 +140,10 @@ void main() {
       );
       expect(airports.length, greaterThanOrEqualTo(0));
       expect(
-        airports.every((a) =>
-            a.countryCode == 'GB' && a.type.toLowerCase().contains('airport')),
+        airports.every(
+          (a) =>
+              a.countryCode == 'GB' && a.type.toLowerCase().contains('airport'),
+        ),
         isTrue,
       );
     });

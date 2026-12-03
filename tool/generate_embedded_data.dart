@@ -18,7 +18,8 @@ void main() {
   print('Reading data/airports.json...');
   final jsonBytes = jsonFile.readAsBytesSync();
   print(
-      '  JSON size: ${(jsonBytes.length / 1024 / 1024).toStringAsFixed(1)} MB');
+    '  JSON size: ${(jsonBytes.length / 1024 / 1024).toStringAsFixed(1)} MB',
+  );
 
   print('Compressing with gzip (level 9)...');
   final codec = GZipCodec(level: 9);
@@ -39,7 +40,8 @@ void main() {
   final sb = StringBuffer();
   sb.writeln('// GENERATED FILE - DO NOT EDIT');
   sb.writeln(
-      '// This file contains gzip-compressed airport data encoded as base64.');
+    '// This file contains gzip-compressed airport data encoded as base64.',
+  );
   sb.writeln('// Regenerate with: dart run tool/generate_embedded_data.dart');
   sb.writeln('');
   sb.writeln('/// Base64-encoded gzip-compressed airport JSON data.');

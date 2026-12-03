@@ -37,7 +37,8 @@ class AirportSearchResult {
   final SearchMatchType matchType;
 
   @override
-  String toString() => 'AirportSearchResult(${airport.iata}/${airport.icao}, '
+  String toString() =>
+      'AirportSearchResult(${airport.iata}/${airport.icao}, '
       '$score, $matchType)';
 }
 
