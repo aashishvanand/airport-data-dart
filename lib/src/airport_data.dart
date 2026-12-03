@@ -464,7 +464,7 @@ class AirportData {
       _timeZonesLoaded = true;
     }
     try {
-      return tz.getLocation(airport.time);
+      return tz.getLocation(legacyTimeZones[airport.time] ?? airport.time);
     } on tz.LocationNotFoundException {
       throw ArgumentError(
         "Unknown time zone '${airport.time}' for airport $code",

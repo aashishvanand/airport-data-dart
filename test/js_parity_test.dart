@@ -1,6 +1,7 @@
 // Expected values come from airport-data-js 4.1.1 on the same dataset.
 import 'package:airport_data/airport_data.dart';
-import 'package:airport_data/src/search_index.dart' show normalizeText;
+import 'package:airport_data/src/search_index.dart'
+    show legacyTimeZones, normalizeText;
 import 'package:test/test.dart';
 
 String code(Airport a) => a.iata.isEmpty ? a.icao : a.iata;
@@ -296,5 +297,35 @@ void main() {
       ),
       '9:0',
     );
+  });
+
+  test('search matches multi-word typos', () {
+    const cases = [
+      ('John F Kenedy', 'JFK', 929.57),
+      ('Charles de Gaule', 'CDG', 926.81),
+      ('Kenedy Internatonal', 'JFK', 729.57),
+      ('heathrow airprt', 'LHR', 927.8),
+    ];
+    for (final (query, want, score) in cases) {
+      final top = AirportData.search(query)[0];
+      expect(code(top.airport), want, reason: query);
+      expect(top.score, score, reason: query);
+      expect(top.matchType, SearchMatchType.fuzzy, reason: query);
+    }
+    expect(search('Kenedy zzzzzz', limit: 10), isNot(contains('JFK')));
+    expect(search('John F Kenedy', fuzzy: false), isEmpty);
+  });
+
+  test('current time zone names', () {
+    final all = AirportData.findAirports(const AirportFilter());
+    expect(
+      all.where((a) => legacyTimeZones.containsKey(a.time)).map(code),
+      isEmpty,
+    );
+    final at = DateTime.utc(2026, 7, 1, 12);
+    final goh = AirportData.getLocalTime('GOH', at);
+    expect(goh.timeZone, 'America/Nuuk');
+    expect(goh.iso, '2026-07-01T11:00:00-01:00');
+    expect(AirportData.getLocalTime('KBP', at).timeZone, 'Europe/Kyiv');
   });
 }

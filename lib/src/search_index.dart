@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'airport.dart';
 import 'airport_search.dart';
 
@@ -229,6 +231,34 @@ class SearchIndex {
     final matchedCityCodes = <String>{...?cityAliases[q]};
     final scored = <Scored>[];
 
+    // Multi-word typos ("john f kenedy"): every query word must match some name
+    // word, as a prefix (0 edits) or within the word's own typo budget, and the
+    // summed edits must stay within the whole query's budget.
+    final tokenDistances = <String, int>{};
+    int tokenDistance(String token, String target) {
+      return tokenDistances.putIfAbsent('$token $target', () {
+        if (target.startsWith(token)) return 0;
+        final budget = token.length >= 8 ? 2 : (token.length >= 4 ? 1 : 0);
+        final d = boundedEditDistance(token, target, budget);
+        return d > budget ? maxEdits + 1 : d;
+      });
+    }
+
+    int multiTokenDistance(List<String> nameTokens) {
+      var total = 0;
+      for (final t in qTokens) {
+        var best = maxEdits + 1;
+        for (final n in nameTokens) {
+          final d = tokenDistance(t, n);
+          if (d < best) best = d;
+          if (best == 0) break;
+        }
+        total += best;
+        if (total > maxEdits) return maxEdits + 1;
+      }
+      return total;
+    }
+
     for (var i = 0; i < airports.length; i++) {
       final a = airports[i];
       if (!passes(a)) continue;
@@ -284,11 +314,15 @@ class SearchIndex {
       } else if (fuzzy && maxEdits > 0) {
         var best = maxEdits + 1;
         if (hasCity) best = boundedEditDistance(q, key.city, maxEdits);
-        if (best > maxEdits && qTokens.length == 1) {
-          for (final token in key.nameTokens) {
-            final d = boundedEditDistance(q, token, maxEdits);
-            if (d < best) best = d;
-            if (best == 1) break;
+        if (best > maxEdits) {
+          if (qTokens.length == 1) {
+            for (final token in key.nameTokens) {
+              final d = boundedEditDistance(q, token, maxEdits);
+              if (d < best) best = d;
+              if (best == 1) break;
+            }
+          } else {
+            best = min(best, multiTokenDistance(key.nameTokens));
           }
         }
         if (best <= maxEdits) {
@@ -332,3 +366,39 @@ class SearchIndex {
     return scored.length > limit ? scored.sublist(0, limit) : scored;
   }
 }
+
+/// Retired IANA zone names and their current names. Resolved before looking up
+/// a zone, so the reported zone is current even if the database drops an alias.
+const Map<String, String> legacyTimeZones = {
+  'America/Godthab': 'America/Nuuk',
+  'America/Pangnirtung': 'America/Iqaluit',
+  'America/Rainy_River': 'America/Winnipeg',
+  'America/Thunder_Bay': 'America/Toronto',
+  'America/Nipigon': 'America/Toronto',
+  'America/Yellowknife': 'America/Edmonton',
+  'America/Montreal': 'America/Toronto',
+  'America/Santa_Isabel': 'America/Tijuana',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Europe/Uzhgorod': 'Europe/Kyiv',
+  'Europe/Zaporozhye': 'Europe/Kyiv',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Asia/Dacca': 'Asia/Dhaka',
+  'Asia/Thimbu': 'Asia/Thimphu',
+  'Asia/Ulan_Bator': 'Asia/Ulaanbaatar',
+  'Asia/Choibalsan': 'Asia/Ulaanbaatar',
+  'Asia/Chongqing': 'Asia/Shanghai',
+  'Asia/Harbin': 'Asia/Shanghai',
+  'Asia/Kashgar': 'Asia/Urumqi',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Australia/Currie': 'Australia/Hobart',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Johnston': 'Pacific/Honolulu',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+  'Africa/Asmera': 'Africa/Asmara',
+};

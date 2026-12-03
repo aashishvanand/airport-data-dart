@@ -17,6 +17,10 @@
 - `AirportFilter` gains `city`, `cityCode` and `faaCode`.
 - Codes are trimmed and case-insensitive everywhere: `validateIataCode('sin')` and `validateIcaoCode('wsss')` now
   return `true`.
+- `search` matches typos in multi-word names: `search('John F Kenedy')` finds JFK and `search('Charles de Gaule')`
+  finds CDG.
+- 131 airports used retired time zone names (`America/Yellowknife`, `America/Godthab`, `Europe/Kiev`, ...); they now
+  use the current names, and the time helpers map retired names before looking up a zone.
 
 ## 1.0.3
 
