@@ -1,0 +1,10 @@
+# Snyk (https://snyk.io) policy file
+version: v1.25.0
+
+exclude:
+  code:
+    # tool/ contains build scripts, not production code.
+    # generate_embedded_data.dart writes a Dart source file containing
+    # publicly available airport data (IATA/ICAO codes, coordinates).
+    # CWE-922 does not apply — there is no sensitive information involved.
+    - tool/generate_embedded_data.dart
