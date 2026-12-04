@@ -478,6 +478,35 @@ void main() {
   });
 
   group('code normalization', () {
+    test('blank codes throw ArgumentError after trimming', () {
+      for (final lookup in <void Function(String)>[
+        AirportData.getAirportByIata,
+        AirportData.getAirportByIcao,
+        AirportData.getAirportByCountryCode,
+        AirportData.getAirportByContinent,
+      ]) {
+        expect(() => lookup('  '), throwsArgumentError);
+      }
+    });
+
+    test('type filters are trimmed', () {
+      expect(
+        AirportData.findAirports(
+          AirportFilter(countryCode: 'GB', type: ' large_airport '),
+        ).length,
+        AirportData.findAirports(
+          AirportFilter(countryCode: 'GB', type: 'large_airport'),
+        ).length,
+      );
+      expect(
+        AirportData.search(
+          'london',
+          types: [' large_airport'],
+        ).map((r) => r.airport.iata),
+        contains('LHR'),
+      );
+    });
+
     test('country and continent codes are trimmed and case-insensitive', () {
       expect(
         AirportData.getAirportByCountryCode(' us ').length,

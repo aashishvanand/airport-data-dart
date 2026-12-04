@@ -217,7 +217,7 @@ class SearchIndex {
     final maxEdits = q.length >= 8 ? 2 : (q.length >= 4 ? 1 : 0);
     final typeFilter = (types == null || types.isEmpty)
         ? null
-        : types.map((t) => t.toLowerCase()).toSet();
+        : types.map((t) => t.trim().toLowerCase()).toSet();
 
     bool passes(Airport a) {
       if (scheduledOnly && !a.scheduledService) return false;

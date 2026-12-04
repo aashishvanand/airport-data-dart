@@ -29,7 +29,8 @@ import json
 from collections import Counter
 o = json.load(open('/tmp/old_airports.json')); n = json.load(open('data/airports.json'))
 print('count', len(o), '->', len(n))
-for f in n[0]:
+fields = sorted({f for a in o + n for f in a})  # optional fields may be absent from some records
+for f in fields:
     co = Counter(type(a.get(f)).__name__ for a in o); cn = Counter(type(a.get(f)).__name__ for a in n)
     if co.keys() != cn.keys():
         print(f, dict(co), '->', dict(cn))

@@ -4,7 +4,7 @@
 
 ### Prerequisites
 
-- [Dart SDK](https://dart.dev/get-dart) >= 3.0.0
+- [Dart SDK](https://dart.dev/get-dart) >= 3.10.0
 
 ### Setup
 
@@ -112,6 +112,9 @@ To regenerate the embedded airport data from an updated `data/airports.json`:
 
 ```bash
 dart run tool/generate_embedded_data.dart
+gzip -9 -n -c data/airports.json > data/airports.json.gz
+gunzip -c data/airports.json.gz | md5; md5 -q data/airports.json   # the two must match
 ```
 
-This regenerates `lib/src/airport_data_embedded.dart`. Include it in your commit.
+This regenerates `lib/src/airport_data_embedded.dart` and `data/airports.json.gz`. Commit both. The full
+release procedure is in `.claude/skills/update-airport-data/SKILL.md`.

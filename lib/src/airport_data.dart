@@ -25,11 +25,11 @@ class AirportData {
   /// print(airports.first.airport); // "London Heathrow Airport"
   /// ```
   static List<Airport> getAirportByIata(String iataCode) {
-    if (iataCode.isEmpty) {
+    final code = iataCode.trim().toUpperCase();
+    if (code.isEmpty) {
       throw ArgumentError('IATA code cannot be empty');
     }
 
-    final code = iataCode.trim().toUpperCase();
     final airport = DataLoader.iataIndex[code];
 
     if (airport == null) {
@@ -49,11 +49,11 @@ class AirportData {
   /// print(airports.first.airport); // "London Heathrow Airport"
   /// ```
   static List<Airport> getAirportByIcao(String icaoCode) {
-    if (icaoCode.isEmpty) {
+    final code = icaoCode.trim().toUpperCase();
+    if (code.isEmpty) {
       throw ArgumentError('ICAO code cannot be empty');
     }
 
-    final code = icaoCode.trim().toUpperCase();
     final airport = DataLoader.icaoIndex[code];
 
     if (airport == null) {
@@ -285,11 +285,11 @@ class AirportData {
   /// final usAirports = AirportData.getAirportByCountryCode('US');
   /// ```
   static List<Airport> getAirportByCountryCode(String countryCode) {
-    if (countryCode.isEmpty) {
+    final code = countryCode.trim().toUpperCase();
+    if (code.isEmpty) {
       throw ArgumentError('Country code cannot be empty');
     }
 
-    final code = countryCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports();
 
     return airports.where((a) => a.countryCode == code).toList();
@@ -303,11 +303,11 @@ class AirportData {
   /// final asianAirports = AirportData.getAirportByContinent('AS');
   /// ```
   static List<Airport> getAirportByContinent(String continentCode) {
-    if (continentCode.isEmpty) {
+    final code = continentCode.trim().toUpperCase();
+    if (code.isEmpty) {
       throw ArgumentError('Continent code cannot be empty');
     }
 
-    final code = continentCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports();
 
     return airports.where((a) => a.continent == code).toList();
@@ -405,7 +405,7 @@ class AirportData {
       }
 
       if (filters.type != null) {
-        final filterType = filters.type!.toLowerCase();
+        final filterType = filters.type!.trim().toLowerCase();
         if (filterType == 'airport') {
           if (!a.type.toLowerCase().contains('airport')) return false;
         } else {
