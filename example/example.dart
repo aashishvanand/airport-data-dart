@@ -10,7 +10,8 @@ void main() {
   // Search by ICAO code
   final icaoResult = AirportData.getAirportByIcao('EGLL');
   print(
-      '\nICAO lookup: ${icaoResult.first.airport}'); // London Heathrow Airport
+    '\nICAO lookup: ${icaoResult.first.airport}',
+  ); // London Heathrow Airport
 
   // Search by name
   final searchResults = AirportData.searchByName('Tokyo');
@@ -24,7 +25,8 @@ void main() {
   print('\nAirports within 50km of Singapore Changi:');
   for (final airport in nearby) {
     print(
-        '  - ${airport.airport} (${airport.distance?.toStringAsFixed(1)} km)');
+      '  - ${airport.airport} (${airport.distance?.toStringAsFixed(1)} km)',
+    );
   }
 
   // Calculate distance between two airports
@@ -36,11 +38,13 @@ void main() {
   print('\nAirports in Singapore: ${sgAirports.length}');
 
   // Advanced multi-criteria filtering
-  final filtered = AirportData.findAirports(const AirportFilter(
-    countryCode: 'GB',
-    type: 'large_airport',
-    hasScheduledService: true,
-  ));
+  final filtered = AirportData.findAirports(
+    const AirportFilter(
+      countryCode: 'GB',
+      type: 'large_airport',
+      hasScheduledService: true,
+    ),
+  );
   print('\nLarge airports in GB with scheduled service: ${filtered.length}');
 
   // Validate codes

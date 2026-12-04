@@ -7,4 +7,5 @@ library;
 
 export 'src/airport.dart';
 export 'src/airport_data.dart';
+export 'src/airport_search.dart';
 export 'src/airport_stats.dart';
