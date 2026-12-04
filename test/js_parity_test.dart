@@ -314,6 +314,10 @@ void main() {
     }
     expect(search('Kenedy zzzzzz', limit: 10), isNot(contains('JFK')));
     expect(search('John F Kenedy', fuzzy: false), isEmpty);
+
+    // A name-token match closer than the city match decides the fuzzy score:
+    // "sa josee" is 2 edits from the city "San Jose" but 1 from "San" + "Jose".
+    expect(search('sa josee').first, 'SJC');
   });
 
   test('current time zone names', () {

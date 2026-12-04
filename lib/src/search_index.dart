@@ -314,12 +314,12 @@ class SearchIndex {
       } else if (fuzzy && maxEdits > 0) {
         var best = maxEdits + 1;
         if (hasCity) best = boundedEditDistance(q, key.city, maxEdits);
-        if (best > maxEdits) {
+        if (best > 0) {
           if (qTokens.length == 1) {
             for (final token in key.nameTokens) {
               final d = boundedEditDistance(q, token, maxEdits);
               if (d < best) best = d;
-              if (best == 1) break;
+              if (best <= 1) break;
             }
           } else {
             best = min(best, multiTokenDistance(key.nameTokens));
