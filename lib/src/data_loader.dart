@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'airport.dart';
 import 'airport_data_embedded.dart';
 import 'gzip_decoder.dart';
+import 'search_index.dart';
 
 /// Loads airport data from the embedded compressed dataset.
 ///
@@ -16,6 +17,11 @@ class DataLoader {
   static List<Airport>? _cache;
   static Map<String, Airport>? _iataIndex;
   static Map<String, Airport>? _icaoIndex;
+  static SearchIndex? _searchIndex;
+
+  /// Search keys, importance scores and city indexes (built on first use).
+  static SearchIndex get searchIndex =>
+      _searchIndex ??= SearchIndex(loadAirports());
 
   /// Loads and returns all airports, using a cache after first load.
   static List<Airport> loadAirports() {
@@ -65,5 +71,6 @@ class DataLoader {
     _cache = null;
     _iataIndex = null;
     _icaoIndex = null;
+    _searchIndex = null;
   }
 }

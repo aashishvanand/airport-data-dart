@@ -140,8 +140,10 @@ void main() {
       );
       expect(airports.length, greaterThanOrEqualTo(0));
       expect(
-        airports.every((a) =>
-            a.countryCode == 'GB' && a.type.toLowerCase().contains('airport')),
+        airports.every(
+          (a) =>
+              a.countryCode == 'GB' && a.type.toLowerCase().contains('airport'),
+        ),
         isTrue,
       );
     });
@@ -399,7 +401,7 @@ void main() {
     test('should return false for incorrect format', () {
       expect(AirportData.validateIataCode('ABCD'), isFalse);
       expect(AirportData.validateIataCode('AB'), isFalse);
-      expect(AirportData.validateIataCode('abc'), isFalse);
+      expect(AirportData.validateIataCode('a1c'), isFalse);
       expect(AirportData.validateIataCode(''), isFalse);
     });
   });
@@ -472,6 +474,32 @@ void main() {
         () => AirportData.isAirportOperational('INVALID'),
         throwsA(isA<ArgumentError>()),
       );
+    });
+  });
+
+  group('code normalization', () {
+    test('country and continent codes are trimmed and case-insensitive', () {
+      expect(
+        AirportData.getAirportByCountryCode(' us ').length,
+        AirportData.getAirportByCountryCode('US').length,
+      );
+      expect(
+        AirportData.getAirportByContinent(' eu ').length,
+        AirportData.getAirportByContinent('EU').length,
+      );
+      expect(
+        AirportData.getAirportStatsByCountry(' us ').total,
+        AirportData.getAirportStatsByCountry('US').total,
+      );
+    });
+  });
+
+  group('getLocalTime isDst', () {
+    test('a permanent offset change is not reported as DST', () {
+      // Moscow was +04 all of early 2014 and moved to +03 on 26 Oct 2014.
+      final t = AirportData.getLocalTime('SVO', DateTime.utc(2014, 11, 1, 12));
+      expect(t.utcOffset, 3.0);
+      expect(t.isDst, false);
     });
   });
 }

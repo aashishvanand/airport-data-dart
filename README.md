@@ -36,6 +36,10 @@ On `dart:io` platforms (mobile, desktop, CLI), gzip decompression uses the nativ
 - Comprehensive airport database with worldwide coverage
 - Works on all Flutter platforms including web
 - Search by IATA codes, ICAO codes, country, continent, and more
+- Ranked, typo-tolerant search across codes, cities and names (`search`)
+- City and metro-area lookups (`getAirportsByCity`, `getAirportsByCityCode`)
+- DST-aware local time helpers (`getUtcOffset`, `getLocalTime`, `formatAirportTime`)
+- Case- and whitespace-insensitive codes (`'lhr'`, `' LHR '` and `'LHR'` are equivalent)
 - Geographic proximity search with customizable radius
 - External links to Wikipedia, airport websites, and flight tracking services
 - Distance calculation between airports
@@ -57,10 +61,13 @@ Airport(
   iata: 'SIN',                    // 3-letter IATA code
   icao: 'WSSS',                   // 4-letter ICAO code
   time: 'Asia/Singapore',         // Timezone identifier
-  utc: 8,                         // UTC offset
+  utc: 8,                         // UTC offset (July snapshot, ignores DST: use getUtcOffset)
   countryCode: 'SG',              // 2-letter country code
   continent: 'AS',                // 2-letter continent code (AS, EU, NA, SA, AF, OC, AN)
   airport: 'Singapore Changi Airport',  // Airport name
+  city: 'Singapore',              // City or municipality served ('' when unknown)
+  cityCode: 'SIN',                // IATA city/metro code, e.g. 'NYC', 'LON' ('' when unknown)
+  faaCode: '',                    // FAA identifier for US airports without a 4-letter ICAO code (e.g. '80F')
   latitude: 1.35019,              // Latitude coordinate
   longitude: 103.994003,          // Longitude coordinate
   elevationFt: '22',              // Elevation in feet
@@ -118,21 +125,60 @@ final airports = AirportData.getAirportByIcao('EGLL');
 ```
 
 #### `AirportData.searchByName(String query)`
-Searches for airports by name (case-insensitive, minimum 2 characters).
+Searches for airports by name (case- and accent-insensitive, at least 2 letters or digits).
 
 ```dart
 final airports = AirportData.searchByName('Heathrow');
 // Returns airports with 'Heathrow' in their name
+final zurich = AirportData.searchByName('Zurich'); // matches "Zürich"
+```
+
+#### `AirportData.search(String query, {limit, scheduledOnly, types, countryCode, fuzzy})`
+Unified, ranked search: exact IATA > ICAO > IATA city/metro code > exact city > city prefix >
+name prefix > substring > typo-tolerant match, with major scheduled-service airports first.
+Case- and accent-insensitive. An exact city match pulls in the rest of the metro area, and common
+former names are recognized (Bombay, Peking, Saigon, Kiev, Roma, München, ...).
+
+```dart
+final results = AirportData.search('New York'); // JFK, EWR, LGA, ...
+print('${results[0].airport.iata} ${results[0].matchType} ${results[0].score}');
+
+AirportData.search('LON');       // LHR, LGW, STN, LTN, LCY, SEN
+AirportData.search('frankfrut'); // typo-tolerant: FRA first
+AirportData.search(
+  'paris',
+  limit: 3,                      // 1-100, default 10
+  scheduledOnly: true,
+  types: ['large_airport'],
+  countryCode: 'FR',
+  fuzzy: true,
+);
+```
+
+#### `AirportData.getAirportsByCity(String city)`
+Airports serving a city (case- and accent-insensitive exact match, major airports first).
+
+```dart
+AirportData.getAirportsByCity('sao paulo'); // GRU, CGH, ...
+AirportData.getAirportsByCity('Bombay');    // BOM
+```
+
+#### `AirportData.getAirportsByCityCode(String cityCode)`
+All airports sharing an IATA city/metro code.
+
+```dart
+AirportData.getAirportsByCityCode('NYC'); // JFK, EWR, LGA, ...
 ```
 
 ### Geographic Functions
 
-#### `AirportData.findNearbyAirports(double lat, double lon, double radiusKm)`
-Finds airports within a specified radius of given coordinates.
+#### `AirportData.findNearbyAirports(double lat, double lon, double radiusKm, {int? limit})`
+Finds airports within a specified radius of given coordinates, nearest first, each with its `distance`.
 
 ```dart
 final nearby = AirportData.findNearbyAirports(51.5074, -0.1278, 100);
 // Returns airports within 100km of London coordinates
+final closest3 = AirportData.findNearbyAirports(51.5074, -0.1278, 100, limit: 3);
 ```
 
 #### `AirportData.calculateDistance(String code1, String code2)`
@@ -160,7 +206,7 @@ final asianAirports = AirportData.getAirportByContinent('AS');
 // Continent codes: AS, EU, NA, SA, AF, OC, AN
 ```
 
-#### `AirportData.getAirportsByType(String type)`
+#### `AirportData.getAirportsByType(String type, {int? limit})`
 Finds airports by their type.
 
 ```dart
@@ -170,6 +216,9 @@ final largeAirports = AirportData.getAirportsByType('large_airport');
 // Convenience search for all airports
 final allAirports = AirportData.getAirportsByType('airport');
 // Returns large_airport, medium_airport, and small_airport
+
+// At most 5 results
+final firstFive = AirportData.getAirportsByType('large_airport', limit: 5);
 ```
 
 #### `AirportData.getAirportsByTimezone(String timezone)`
@@ -196,14 +245,37 @@ final airports = AirportData.findAirports(const AirportFilter(
 final longRunwayAirports = AirportData.findAirports(const AirportFilter(
   minRunwayFt: 10000,
 ));
+
+// City, metro code and FAA identifier filters
+final nyc = AirportData.findAirports(const AirportFilter(cityCode: 'NYC'));
 ```
 
 #### `AirportData.getAutocompleteSuggestions(String query)`
-Provides autocomplete suggestions for search interfaces (returns max 10 results).
+Provides up to 10 autocomplete suggestions, ranked like `search` (codes, partial ICAO codes,
+cities, metro codes and names; major airports first). Queries shorter than 2 characters return `[]`.
 
 ```dart
 final suggestions = AirportData.getAutocompleteSuggestions('Lon');
-// Returns up to 10 airports matching 'Lon' in name or IATA code
+// LHR, LGW, STN, LTN, LCY, ...
+```
+
+### Time Zone & Local Time
+
+These use the airport's IANA time zone (via `package:timezone`), so they follow daylight saving time.
+The date defaults to now.
+
+```dart
+final july = DateTime.utc(2026, 7, 1, 12);
+
+AirportData.getUtcOffset('JFK', july); // -4.0 (EDT); -5.0 in December
+
+final local = AirportData.getLocalTime('LHR', july);
+// local.iso == '2026-07-01T13:00:00+01:00', local.isDst == true
+// local.local is a TZDateTime in the airport's zone
+
+AirportData.formatAirportTime('NRT', date: july); // 'Jul 1, 2026, 9:00 PM'
+// Any formatter, e.g. intl's DateFormat:
+AirportData.formatAirportTime('CDG', formatter: DateFormat.Hm('fr').format);
 ```
 
 #### `AirportData.getAirportLinks(String code)`
