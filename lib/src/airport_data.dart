@@ -289,7 +289,7 @@ class AirportData {
       throw ArgumentError('Country code cannot be empty');
     }
 
-    final code = countryCode.toUpperCase();
+    final code = countryCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports();
 
     return airports.where((a) => a.countryCode == code).toList();
@@ -307,7 +307,7 @@ class AirportData {
       throw ArgumentError('Continent code cannot be empty');
     }
 
-    final code = continentCode.toUpperCase();
+    final code = continentCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports();
 
     return airports.where((a) => a.continent == code).toList();
@@ -502,14 +502,22 @@ class AirportData {
     final local = tz.TZDateTime.from(date ?? DateTime.now(), location);
     final offset = local.timeZoneOffset.inSeconds;
 
-    // The standard offset is the lower of the January/July offsets (works in
-    // both hemispheres). When they agree, any other offset is a temporary
-    // shift such as Morocco's Ramadan change, which is a negative DST.
-    int offsetAt(int month) => tz.TZDateTime.from(
-      DateTime.utc(local.year, month),
-      location,
-    ).timeZoneOffset.inSeconds;
-    final standard = min(offsetAt(1), offsetAt(7));
+    // Trust the tz database's DST flag, so permanent offset changes (e.g.
+    // Moscow moving from +04 to +03 in October 2014) are not reported as DST.
+    // The one exception, kept for parity with airport-data-js, is a negative
+    // DST such as Morocco's Ramadan shift: the zone drops below its usual
+    // offset, and that usual offset is itself flagged as DST in the
+    // (rearguard) data, so the flag alone would report false.
+    tz.TZDateTime sample(int month) =>
+        tz.TZDateTime.from(DateTime.utc(local.year, month), location);
+    final jan = sample(1), jul = sample(7);
+    final usual = min(
+      jan.timeZoneOffset.inSeconds,
+      jul.timeZoneOffset.inSeconds,
+    );
+    final isDst =
+        local.timeZone.isDst ||
+        (offset < usual && jan.timeZone.isDst && jul.timeZone.isDst);
 
     final minutes = offset.abs() ~/ 60;
     final offsetString =
@@ -525,7 +533,7 @@ class AirportData {
       time: timeString,
       utcOffset: offset / 3600,
       utcOffsetString: offsetString,
-      isDst: offset != standard,
+      isDst: isDst,
       local: local,
     );
   }
@@ -597,7 +605,7 @@ class AirportData {
   /// print(stats.byType['large_airport']);
   /// ```
   static AirportCountryStats getAirportStatsByCountry(String countryCode) {
-    final code = countryCode.toUpperCase();
+    final code = countryCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports()
         .where((a) => a.countryCode == code)
         .toList();
@@ -621,7 +629,7 @@ class AirportData {
   static AirportContinentStats getAirportStatsByContinent(
     String continentCode,
   ) {
-    final code = continentCode.toUpperCase();
+    final code = continentCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports()
         .where((a) => a.continent == code)
         .toList();
@@ -647,7 +655,7 @@ class AirportData {
     int limit = 10,
     String sortBy = 'runway',
   ]) {
-    final code = continentCode.toUpperCase();
+    final code = continentCode.trim().toUpperCase();
     final airports = DataLoader.loadAirports()
         .where((a) => a.continent == code)
         .toList();

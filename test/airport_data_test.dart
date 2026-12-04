@@ -476,4 +476,30 @@ void main() {
       );
     });
   });
+
+  group('code normalization', () {
+    test('country and continent codes are trimmed and case-insensitive', () {
+      expect(
+        AirportData.getAirportByCountryCode(' us ').length,
+        AirportData.getAirportByCountryCode('US').length,
+      );
+      expect(
+        AirportData.getAirportByContinent(' eu ').length,
+        AirportData.getAirportByContinent('EU').length,
+      );
+      expect(
+        AirportData.getAirportStatsByCountry(' us ').total,
+        AirportData.getAirportStatsByCountry('US').total,
+      );
+    });
+  });
+
+  group('getLocalTime isDst', () {
+    test('a permanent offset change is not reported as DST', () {
+      // Moscow was +04 all of early 2014 and moved to +03 on 26 Oct 2014.
+      final t = AirportData.getLocalTime('SVO', DateTime.utc(2014, 11, 1, 12));
+      expect(t.utcOffset, 3.0);
+      expect(t.isDst, false);
+    });
+  });
 }
