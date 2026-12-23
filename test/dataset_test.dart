@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:airport_data/airport_data.dart';
@@ -74,7 +75,7 @@ void main() {
       );
       same(
         const AirportFilter(continent: ' eu ', minRunwayFt: 12000),
-        (a) => a.continent == 'EU' && (a.runwayLengthFeet ?? 0) >= 12000,
+        (a) => a.continent == 'EU' && (a.runwayLength ?? 0) >= 12000,
       );
       same(
         const AirportFilter(
@@ -93,10 +94,10 @@ void main() {
         const AirportFilter(airport: 'London Heathrow Airport'),
         (a) => a.iata == 'LHR',
       );
-      same(const AirportFilter(elevationFt: 83), (a) => a.elevationFt == '83');
+      same(const AirportFilter(elevationFt: 83), (a) => a.elevationFt == 83);
       same(
         const AirportFilter(runwayLength: 10000),
-        (a) => a.runwayLength == '10000',
+        (a) => a.runwayLength == 10000,
       );
       same(
         const AirportFilter(website: '', type: 'large_airport'),
@@ -239,12 +240,30 @@ void main() {
     });
   });
 
-  test('numeric elevation and runway length', () {
-    final sin = AirportData.getAirportByIata('SIN').first;
-    expect(sin.elevationFeet, num.parse(sin.elevationFt));
-    expect(sin.runwayLengthFeet, num.parse(sin.runwayLength));
-    final fractional = Airport.fromJson({'elevation_ft': 605.3});
-    expect(fractional.elevationFeet, 605.3);
-    expect(fractional.runwayLengthFeet, isNull);
+  group('elevation and runway length are numbers', () {
+    test('null when unknown', () {
+      final all = AirportData.findAirports(const AirportFilter());
+      expect(all.where((a) => a.elevationFt == null).length, 2538);
+      expect(all.where((a) => a.runwayLength == null).length, 4863);
+      final json = Airport.fromJson({}).toJson();
+      expect(json['elevation_ft'], isNull);
+      expect(json['runway_length'], isNull);
+    });
+
+    test('toJson keeps them', () {
+      final sin = AirportData.getAirportByIata('SIN').first;
+      final json = jsonDecode(jsonEncode(sin)) as Map<String, dynamic>;
+      expect(json['elevation_ft'], sin.elevationFt);
+      expect(json['runway_length'], sin.runwayLength);
+      final copy = Airport.fromJson(json);
+      expect(copy.elevationFt, 22);
+      expect(copy.runwayLength, sin.runwayLength);
+    });
+
+    test('fromJson reads JSON written by 1.x', () {
+      final old = Airport.fromJson({'elevation_ft': '22', 'runway_length': ''});
+      expect(old.elevationFt, 22);
+      expect(old.runwayLength, isNull);
+    });
   });
 }

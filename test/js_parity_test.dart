@@ -221,7 +221,7 @@ void main() {
     expect(AirportData.validateIcaoCode('wsss'), isTrue);
     expect(AirportData.validateIataCode('HBE'), isFalse);
     final aly = AirportData.getAirportByIata('ALY').first;
-    expect([aly.icao, aly.elevationFt, aly.cityCode], ['HEAX', '171', 'ALY']);
+    expect([aly.icao, aly.elevationFt, aly.cityCode], ['HEAX', 171, 'ALY']);
   });
 
   test('time helpers follow daylight saving time', () {
@@ -362,9 +362,9 @@ void main() {
 
   test('corrected elevations and cities', () {
     Airport iata(String code) => AirportData.getAirportByIata(code).first;
-    expect(iata('EYW').elevationFeet, 3);
-    expect(iata('DYG').elevationFeet, 712);
-    expect(iata('CML').elevationFeet, 780);
+    expect(iata('EYW').elevationFt, 3);
+    expect(iata('DYG').elevationFt, 712);
+    expect(iata('CML').elevationFt, 780);
     expect(iata('CXR').city, 'Nha Trang');
     expect(iata('ENU').city, 'Enugu');
     final highest = AirportData.getLargestAirportsByContinent(
@@ -372,7 +372,7 @@ void main() {
       1,
       'elevation',
     );
-    expect([highest.first.iata, highest.first.elevationFeet], ['DCY', 14472]);
+    expect([highest.first.iata, highest.first.elevationFt], ['DCY', 14472]);
   });
 
   test('isDst is false after a permanent offset change', () {

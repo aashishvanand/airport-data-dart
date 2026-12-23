@@ -16,7 +16,7 @@ void main() {
   check(all.length > 10000, 'has the airports with an IATA code');
   check(all.every((a) => a.iata.isNotEmpty), 'has only those');
   check(all.every((a) => a.wikipedia.isEmpty), 'has no URLs');
-  check(lhr.icao == 'EGLL' && lhr.elevationFeet == 83, 'has the other fields');
+  check(lhr.icao == 'EGLL' && lhr.elevationFt == 83, 'has the other fields');
   check(
     AirportData.search('London').first.airport == lhr,
     'searches like the full dataset',

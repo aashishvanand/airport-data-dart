@@ -1,6 +1,5 @@
 import 'airport.dart';
 import 'airport_data.dart';
-import 'airport_search.dart';
 import 'airport_stats.dart';
 import 'exceptions.dart';
 
@@ -623,17 +622,15 @@ final Map<String, Object? Function(_Args)> _handlers = {
   ),
   'getMultipleAirports': (a) => [
     for (final airport in AirportData.getMultipleAirports(_strings(a['codes'])))
-      airport == null ? null : _airport(airport),
+      airport?.toJson(),
   ],
   'calculateDistanceMatrix': (a) =>
       AirportData.calculateDistanceMatrix(_strings(a['codes'])).toJson(),
-  'findNearestAirport': (a) => _airport(
-    AirportData.findNearestAirport(
-      _double(a['lat'])!,
-      _double(a['lon'])!,
-      _filter(a),
-    ),
-  ),
+  'findNearestAirport': (a) => AirportData.findNearestAirport(
+    _double(a['lat'])!,
+    _double(a['lon'])!,
+    _filter(a),
+  ).toJson(),
   'validateIataCode': (a) => AirportData.validateIataCode(a['code'] as String),
   'validateIcaoCode': (a) => AirportData.validateIcaoCode(a['code'] as String),
   'getAirportCount': (a) => AirportData.getAirportCount(_filter(a)),
@@ -648,7 +645,7 @@ final Map<String, Object? Function(_Args)> _handlers = {
       countryCode: a['country_code'] as String?,
       fuzzy: a['fuzzy'] as bool? ?? true,
     ))
-      _result(result),
+      result.toJson(),
   ],
   'getAirportsByCity': (a) =>
       _airports(AirportData.getAirportsByCity(a['city'] as String)),
@@ -859,18 +856,6 @@ DateTime? _date(Object? value) {
   return DateTime.parse(match.group(7) == null ? '${text}Z' : text);
 }
 
-/// An airport as airport-data-js returns it: missing numbers are null.
-Map<String, Object?> _airport(Airport airport) => {
-  ...airport.toJson(),
-  'elevation_ft': airport.elevationFeet,
-  'runway_length': airport.runwayLengthFeet,
-};
-
 List<Object?> _airports(List<Airport> airports) => [
-  for (final airport in airports) _airport(airport),
+  for (final airport in airports) airport.toJson(),
 ];
-
-Map<String, Object?> _result(AirportSearchResult result) => {
-  ...result.toJson(),
-  'airport': _airport(result.airport),
-};

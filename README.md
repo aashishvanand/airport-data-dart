@@ -8,7 +8,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  airport_data: ^1.1.0
+  airport_data: ^2.0.0
 ```
 
 Then run:
@@ -97,12 +97,12 @@ Airport(
   faaCode: '',                    // FAA identifier for US airports without a 4-letter ICAO code (e.g. '80F')
   latitude: 1.35019,              // Latitude coordinate
   longitude: 103.994003,          // Longitude coordinate
-  elevationFt: '22',              // Elevation in feet as text; elevationFeet is the number (or null)
+  elevationFt: 22,                // Elevation in feet (null when unknown)
   type: 'large_airport',          // Airport type
   scheduledService: true,         // Has scheduled commercial service
   wikipedia: 'https://en.wikipedia.org/wiki/Singapore_Changi_Airport',
   website: 'https://www.changiairport.com',
-  runwayLength: '13200',          // Longest runway in feet as text; runwayLengthFeet is the number (or null)
+  runwayLength: 13200,            // Longest runway in feet (null when unknown)
   flightradar24Url: 'https://www.flightradar24.com/airport/SIN',
   radarboxUrl: 'https://www.radarbox.com/airport/WSSS',
   flightawareUrl: 'https://www.flightaware.com/live/airport/WSSS',
@@ -461,7 +461,7 @@ try {
 }
 ```
 
-Code that catches `StateError` or `ArgumentError`, as needed before 1.1.0, keeps working. Both exceptions match both of
+Code that catches `StateError` or `ArgumentError`, as needed before 2.0.0, keeps working. Both exceptions match both of
 those types, so to handle bad input and missing airports differently, catch the two new types instead.
 
 ## Data Source

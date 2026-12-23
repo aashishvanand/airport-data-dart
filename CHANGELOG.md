@@ -1,4 +1,16 @@
-## 1.1.0
+## 2.0.0
+
+### Breaking changes
+
+- `Airport.elevationFt` and `Airport.runwayLength` are `num?` instead of `String`, and null instead of `''` when unknown.
+  `toJson` writes numbers or null too; `fromJson` still reads the old text. Replace `int.tryParse(airport.runwayLength)`
+  with `airport.runwayLength`.
+- Invalid input now throws instead of returning nothing or being ignored: malformed IATA, ICAO, country and continent
+  codes, coordinates out of range, a radius that is not positive, an empty airport type, more than 100 codes in
+  `calculateDistanceMatrix`, a city name over 100 characters, and an invalid `limit` or `sortBy` in
+  `getLargestAirportsByContinent`.
+
+### Other changes
 
 - Sync airport data with airport-data-js 4.2.0 (18,766 airports). Every airport now has `city` and `cityCode`
   (IATA metro code such as `NYC`, `LON`), and 87 US airports have `faaCode` (FAA identifiers like `80F` that were
@@ -35,12 +47,7 @@
 - New exceptions: `AirportValidationException` and `AirportNotFoundException`, both `AirportDataException`s. They are also
   `StateError`s and `ArgumentError`s, so existing `on` clauses keep working. If you have separate handlers for the two,
   switch to the new types: the first handler now catches both.
-- Invalid input now throws instead of returning nothing or being ignored: malformed IATA, ICAO, country and continent
-  codes, coordinates out of range, a radius that is not positive, an empty airport type, more than 100 codes in
-  `calculateDistanceMatrix`, a city name over 100 characters, and an invalid `limit` or `sortBy` in
-  `getLargestAirportsByContinent`.
 - `AirportFilter` also gains `iata`, `icao`, `time`, `airport`, `elevationFt`, `runwayLength` and the URL fields.
-- New `Airport.elevationFeet` and `Airport.runwayLengthFeet` return numbers, or null when unknown.
 - `Airport.utc` is deprecated: it ignores daylight saving time. Use `AirportData.getUtcOffset`.
 - Fix: `Airport` equality compared only the ICAO code, so the 1,235 airports without one were all equal.
 
