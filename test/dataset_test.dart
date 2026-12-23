@@ -260,6 +260,18 @@ void main() {
       expect(copy.runwayLength, sin.runwayLength);
     });
 
+    test('values JSON cannot represent are unknown', () {
+      for (final value in ['NaN', '-Infinity', double.nan, double.infinity]) {
+        final airport = Airport.fromJson({
+          'elevation_ft': value,
+          'runway_length': value,
+        });
+        expect(airport.elevationFt, isNull);
+        expect(airport.runwayLength, isNull);
+        expect(() => jsonEncode(airport), returnsNormally);
+      }
+    });
+
     test('fromJson reads JSON written by 1.x', () {
       final old = Airport.fromJson({'elevation_ft': '22', 'runway_length': ''});
       expect(old.elevationFt, 22);

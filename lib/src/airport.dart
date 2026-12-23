@@ -188,11 +188,11 @@ class Airport {
   }
 
   /// Also reads text, which [toJson] wrote before 2.0.0 ('' when unknown).
-  static num? _toNum(dynamic value) => switch (value) {
-    num() => value,
-    String() => num.tryParse(value),
-    _ => null,
-  };
+  /// NaN and infinity become null, because JSON cannot represent them.
+  static num? _toNum(dynamic value) {
+    final number = value is String ? num.tryParse(value) : value;
+    return number is num && number.isFinite ? number : null;
+  }
 
   static double _toDouble(dynamic value) {
     if (value is double) return value;
