@@ -639,7 +639,7 @@ class AirportData {
   /// [continentCode] is a 2-letter continent code.
   /// [limit] is the maximum number of results (1-1000, default 10).
   /// [sortBy] is either 'runway' (default) or 'elevation'. Airports of equal
-  /// size keep the dataset order.
+  /// size keep the dataset order, and those without a value come last.
   ///
   /// ```dart
   /// final top5 = AirportData.getLargestAirportsByContinent('AS', 5, 'runway');
@@ -662,10 +662,11 @@ class AirportData {
     }
     final entries = [
       for (final (i, a) in DataLoader.dataset.onContinent(code).indexed)
-        (i, a, (sortBy == 'elevation' ? a.elevationFt : a.runwayLength) ?? 0),
+        (i, a, sortBy == 'elevation' ? a.elevationFt : a.runwayLength),
     ];
     entries.sort((x, y) {
-      final bySize = y.$3.compareTo(x.$3);
+      const unknown = double.negativeInfinity;
+      final bySize = (y.$3 ?? unknown).compareTo(x.$3 ?? unknown);
       return bySize != 0 ? bySize : x.$1.compareTo(y.$1);
     });
     return [for (final (_, airport, _) in entries.take(limit)) airport];
