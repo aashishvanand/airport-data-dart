@@ -61,8 +61,8 @@ class AirportData {
   static List<Airport> getAirportByIata(String iataCode) {
     final code = _code(
       iataCode,
-      _threeLetters,
-      "Invalid IATA format. Please provide a 3-letter code, e.g. 'LHR'",
+      _threeAlphanumerics,
+      "Invalid IATA format. Please provide a 3-character code, e.g. 'LHR'",
     );
     final airport = DataLoader.dataset.byIata[code];
 
@@ -796,7 +796,7 @@ class AirportData {
 
   /// Validates if an IATA code exists in the database.
   ///
-  /// The code is case-insensitive. Returns `false` for codes that are not 3 letters
+  /// The code is case-insensitive. Returns `false` for codes that are not 3 characters
   /// or that don't exist in the database.
   ///
   /// ```dart
@@ -805,7 +805,7 @@ class AirportData {
   /// ```
   static bool validateIataCode(String code) {
     final normalized = code.trim().toUpperCase();
-    if (!_threeLetters.hasMatch(normalized)) return false;
+    if (!_threeAlphanumerics.hasMatch(normalized)) return false;
 
     return DataLoader.dataset.byIata.containsKey(normalized);
   }
@@ -899,6 +899,8 @@ class AirportData {
 
   static final _twoLetters = RegExp(r'^[A-Z]{2}$');
   static final _threeLetters = RegExp(r'^[A-Z]{3}$');
+  // IATA codes are letters, but the dataset has one with a digit (YR6).
+  static final _threeAlphanumerics = RegExp(r'^[A-Z0-9]{3}$');
   static final _fourAlphanumerics = RegExp(r'^[A-Z0-9]{4}$');
 
   /// Trims and uppercases [value], and throws [message] if it is not a [format].

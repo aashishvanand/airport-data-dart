@@ -33,7 +33,8 @@
   instead of scanning every airport.
 - New `airportTools` and `AirportData.executeTool` for LLM function calling, matching airport-data-js.
 - New exceptions: `AirportValidationException` and `AirportNotFoundException`, both `AirportDataException`s. They are also
-  `StateError`s and `ArgumentError`s, so existing `on` clauses keep working.
+  `StateError`s and `ArgumentError`s, so existing `on` clauses keep working. If you have separate handlers for the two,
+  switch to the new types: the first handler now catches both.
 - Invalid input now throws instead of returning nothing or being ignored: malformed IATA, ICAO, country and continent
   codes, coordinates out of range, a radius that is not positive, an empty airport type, more than 100 codes in
   `calculateDistanceMatrix`, a city name over 100 characters, and an invalid `limit` or `sortBy` in

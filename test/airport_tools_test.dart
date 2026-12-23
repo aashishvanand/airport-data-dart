@@ -158,6 +158,11 @@ void main() {
       ('getLocalTime', {'code': 'JFK', 'date': 'soon'}, 'Invalid date'),
       ('getLocalTime', {'code': 'JFK', 'date': '2026-02-31'}, 'Invalid date'),
       ('getLocalTime', {'code': 'JFK', 'date': '2026-13-01'}, 'Invalid date'),
+      (
+        'getUtcOffset',
+        {'code': 'JFK', 'date': '2026-07-01T12:00:00+01:99'},
+        'Invalid date',
+      ),
     ];
     for (final (name, args, message) in cases) {
       expect(
@@ -180,5 +185,7 @@ void main() {
     expect(iso('2026-07-01'), '2026-07-01T01:00:00+01:00');
     expect(iso('2026-07-01T12:00'), '2026-07-01T13:00:00+01:00');
     expect(iso('2026-07-01T12:00:00.5-04:00'), '2026-07-01T17:00:00+01:00');
+    expect(iso('2026-07-01t12:00:00z'), '2026-07-01T13:00:00+01:00');
+    expect(iso('2026-07-01T12:00:00+0130'), '2026-07-01T11:30:00+01:00');
   });
 }

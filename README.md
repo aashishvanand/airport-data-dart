@@ -461,7 +461,8 @@ try {
 }
 ```
 
-Code that catches `StateError` or `ArgumentError`, as needed before 1.1.0, keeps working.
+Code that catches `StateError` or `ArgumentError`, as needed before 1.1.0, keeps working. Both exceptions match both of
+those types, so to handle bad input and missing airports differently, catch the two new types instead.
 
 ## Data Source
 

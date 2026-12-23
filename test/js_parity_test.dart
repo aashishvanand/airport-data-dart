@@ -388,8 +388,10 @@ void main() {
     expect(dst('CMN', '2018-12-01T12:00:00Z'), isFalse);
     expect(dst('CMN', '2025-07-01T12:00:00Z'), isFalse);
     expect(dst('CMN', '2025-03-10T12:00:00Z'), isTrue);
+    expect(dst('CMN', '2026-03-01T12:00:00Z'), isTrue);
     expect(dst('CMN', '2026-12-01T12:00:00Z'), isFalse);
     // Real summer time all year long.
+    expect(dst('HAV', '2005-07-01T12:00:00Z'), isTrue);
     expect(dst('HAV', '2006-01-10T12:00:00Z'), isTrue);
   });
 }

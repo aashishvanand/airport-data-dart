@@ -41,7 +41,10 @@ void main() {
     ..._duplicates(
       rows,
       'position',
-      (r) => '${r['latitude']},${r['longitude']}',
+      // As doubles, so that 57 and 57.0 are the same position.
+      (r) =>
+          '${(r['latitude'] as num).toDouble()},'
+          '${(r['longitude'] as num).toDouble()}',
     ),
     ..._staleFiles(source),
   ];
@@ -101,7 +104,7 @@ Iterable<String> _rowProblems(Map<String, dynamic> row) sync* {
     'airport': text('airport'),
     'city': text('city'),
     'city_code': text('city_code', RegExp(r'[A-Z]{3}$')),
-    'iata': text('iata'),
+    'iata': text('iata', RegExp(r'[A-Z0-9]{3}$')),
     'icao': text('icao', RegExp(r'[A-Z0-9]{4}$')),
     'faa_code':
         faaCode == null ||

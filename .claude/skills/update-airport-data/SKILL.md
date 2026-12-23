@@ -91,10 +91,11 @@ Stage explicit paths only. Never use `git add .`, because there are untracked lo
 git add pubspec.yaml CHANGELOG.md data/airports.json data/airports.json.gz lib/src/airport_data_embedded*.dart
 git commit -m "feat: sync airport data with airport-data-js and bump version to X.Y.Z"
 git push origin main
-gh run list --branch main --limit 1        # then: gh run watch <id> --exit-status
+# The CI run of this exact commit; other workflows on main do not run these checks
+gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)"   # then: gh run watch <id> --exit-status
 ```
 
-## 8. Release (only after CI on main is green; publishing is irreversible)
+## 8. Release (only after CI is green for the commit you tag; publishing is irreversible)
 
 pub.dev publishes from a tag ref, not a branch:
 ```bash

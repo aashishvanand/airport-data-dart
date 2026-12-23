@@ -76,7 +76,7 @@ git commit -m "release: v1.1.0"
 git push origin main
 ```
 
-This triggers CI. Wait for it to pass.
+This triggers several workflows. Wait for **CI** to pass on this exact commit; the others do not check the package.
 
 ### Step 4: Create and push the tag
 

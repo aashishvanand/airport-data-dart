@@ -192,10 +192,18 @@ void main() {
       expect(AirportData.getMultipleAirports(['ZZZ', '']), [null, null]);
     });
 
+    test('every IATA code in the dataset can be looked up', () {
+      for (final a in AirportData.findAirports(const AirportFilter())) {
+        if (a.iata.isEmpty) continue;
+        expect(AirportData.getAirportByIata(a.iata), [a]);
+        expect(AirportData.validateIataCode(a.iata), isTrue);
+      }
+    });
+
     test('invalid input', () {
       for (final call in <Object? Function()>[
         () => AirportData.getAirportByIata('LH'),
-        () => AirportData.getAirportByIata('L1R'),
+        () => AirportData.getAirportByIata('L-R'),
         () => AirportData.getAirportByIcao('EGL'),
         () => AirportData.getAirportByCountryCode('USA'),
         () => AirportData.getAirportByContinent(''),

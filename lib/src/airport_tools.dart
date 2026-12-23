@@ -607,7 +607,8 @@ final Map<String, Object? Function(_Args)> _handlers = {
       AirportData.getAirportLinks(a['code'] as String).toJson(),
   'getAirportsByTimezone': (a) =>
       _airports(AirportData.getAirportsByTimezone(a['timezone'] as String)),
-  'findAirports': (a) => _airports(AirportData.findAirports(_filter(a))),
+  'findAirports': (a) =>
+      _airports(AirportData.findAirports(_filter(a) ?? const AirportFilter())),
   'getAirportStatsByCountry': (a) =>
       AirportData.getAirportStatsByCountry(a['countryCode'] as String).toJson(),
   'getAirportStatsByContinent': (a) => AirportData.getAirportStatsByContinent(
@@ -812,27 +813,31 @@ int? _int(Object? value) => (value as num?)?.toInt();
 
 List<String> _strings(Object? value) => (value as List).cast<String>();
 
-AirportFilter _filter(_Args a) => AirportFilter(
-  countryCode: a['country_code'] as String?,
-  continent: a['continent'] as String?,
-  type: a['type'] as String?,
-  hasScheduledService: a['has_scheduled_service'] as bool?,
-  // Lengths are whole feet, so "at least 99.5" is "at least 100".
-  minRunwayFt: (a['min_runway_ft'] as num?)?.ceil(),
-  time: a['time'] as String?,
-  cityCode: a['city_code'] as String?,
-);
+/// The filters in [a], or null without any, which the library answers faster.
+AirportFilter? _filter(_Args a) {
+  if (!_filterProperties.keys.any(a.containsKey)) return null;
+  return AirportFilter(
+    countryCode: a['country_code'] as String?,
+    continent: a['continent'] as String?,
+    type: a['type'] as String?,
+    hasScheduledService: a['has_scheduled_service'] as bool?,
+    // Lengths are whole feet, so "at least 99.5" is "at least 100".
+    minRunwayFt: (a['min_runway_ft'] as num?)?.ceil(),
+    time: a['time'] as String?,
+    cityCode: a['city_code'] as String?,
+  );
+}
 
 final _isoDate = RegExp(
   r'^(\d{4})-(\d{2})-(\d{2})'
-  r'(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})?)?$',
+  r'(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-](\d{2}):?(\d{2}))?)?$',
 );
 
 /// Parses an ISO 8601 date or date-time; without an offset it is UTC, so the
 /// result does not depend on the machine's time zone.
 DateTime? _date(Object? value) {
   if (value == null) return null;
-  final text = (value as String).trim();
+  final text = (value as String).trim().toUpperCase();
   final match = _isoDate.firstMatch(text);
   int part(int group) => int.parse(match!.group(group) ?? '0');
   // DateTime.parse accepts overflowing parts ("2026-02-31" is 3 March).
@@ -843,7 +848,9 @@ DateTime? _date(Object? value) {
       part(3) > DateTime.utc(part(1), part(2) + 1, 0).day ||
       part(4) > 23 ||
       part(5) > 59 ||
-      part(6) > 59) {
+      part(6) > 59 ||
+      part(8) > 23 ||
+      part(9) > 59) {
     throw AirportValidationException(
       'Invalid date. Provide an ISO 8601 string, e.g. "2026-07-01T09:00:00Z"',
     );
