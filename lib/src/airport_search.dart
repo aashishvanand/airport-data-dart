@@ -36,6 +36,13 @@ class AirportSearchResult {
   /// The field that produced the match.
   final SearchMatchType matchType;
 
+  /// Converts this result to a JSON-compatible map.
+  Map<String, dynamic> toJson() => {
+    'airport': airport.toJson(),
+    'score': score,
+    'matchType': matchType.value,
+  };
+
   @override
   String toString() =>
       'AirportSearchResult(${airport.iata}/${airport.icao}, '
@@ -80,6 +87,17 @@ class AirportLocalTime {
   /// The instant as a `TZDateTime` in the airport's time zone (from `package:timezone`).
   /// Its year/month/day/hour fields are local, so it can be passed to `intl`'s `DateFormat`.
   final DateTime local;
+
+  /// Converts this time to a JSON-compatible map (without [local]).
+  Map<String, dynamic> toJson() => {
+    'timeZone': timeZone,
+    'iso': iso,
+    'date': date,
+    'time': time,
+    'utcOffset': utcOffset,
+    'utcOffsetString': utcOffsetString,
+    'isDst': isDst,
+  };
 
   @override
   String toString() => 'AirportLocalTime($timeZone, $iso, isDst: $isDst)';
