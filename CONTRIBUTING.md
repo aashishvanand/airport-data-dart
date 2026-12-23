@@ -35,13 +35,18 @@ Every push to `main` and every pull request targeting `main` triggers the **CI**
 
 - `dart analyze --fatal-infos`
 - `dart format --output=none --set-exit-if-changed .`
-- `dart test`
+- `dart test`, on the lowest supported SDK and on stable, and a check of the lite build
+- `dart run tool/check_data.dart`, which validates the dataset and checks that the generated files are up to date
+- `dart pub publish --dry-run`
+
+A weekly **Data sync check** fails when airport-data-js has a newer dataset.
 
 ### How Publishing Works
 
 Publishing to [pub.dev](https://pub.dev/packages/airport_data) is fully automated via GitHub Actions using [OIDC authentication](https://dart.dev/tools/pub/automated-publishing). It is triggered by pushing a git tag that matches the pattern `v*.*.*`.
 
-pub.dev requires the publish to come from a **tag ref** (not a branch). The `pub.dev` GitHub Actions environment is configured with required reviewers, so every publish requires manual approval.
+pub.dev requires the publish to come from a **tag ref** (not a branch). The `pub.dev` GitHub Actions environment is configured with required reviewers, so every publish requires manual approval. GitHub fails a run that
+nobody approves within 30 days, before any step has run; this is how v1.0.3 failed to publish.
 
 ## Releasing a New Version
 
@@ -112,9 +117,9 @@ To regenerate the embedded airport data from an updated `data/airports.json`:
 
 ```bash
 dart run tool/generate_embedded_data.dart
-gzip -9 -n -c data/airports.json > data/airports.json.gz
-gunzip -c data/airports.json.gz | md5; md5 -q data/airports.json   # the two must match
+dart run tool/check_data.dart
 ```
 
-This regenerates `lib/src/airport_data_embedded.dart` and `data/airports.json.gz`. Commit both. The full
+This regenerates `lib/src/airport_data_embedded.dart`, `lib/src/airport_data_embedded_lite.dart` and
+`data/airports.json.gz`, and checks them. Commit all three. The full
 release procedure is in `.claude/skills/update-airport-data/SKILL.md`.
