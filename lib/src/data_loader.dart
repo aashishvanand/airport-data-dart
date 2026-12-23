@@ -2,8 +2,16 @@ import 'dart:convert';
 
 import 'airport.dart';
 import 'airport_data_embedded.dart';
+import 'airport_data_embedded_lite.dart';
+import 'background.dart';
+import 'dataset.dart';
 import 'gzip_decoder.dart';
-import 'search_index.dart';
+
+/// Whether the app was built with `--define=airport_data.lite=true`.
+const bool isLiteBuild = bool.fromEnvironment('airport_data.lite');
+
+// A constant condition, so the compiler drops the dataset that is not used.
+const String _payload = isLiteBuild ? airportDataLiteBase64 : airportDataBase64;
 
 /// Loads airport data from the embedded compressed dataset.
 ///
@@ -14,63 +22,45 @@ import 'search_index.dart';
 /// gzip decompression uses the native codec for maximum performance.
 /// On web platforms, a pure-Dart fallback from `package:archive` is used.
 class DataLoader {
-  static List<Airport>? _cache;
-  static Map<String, Airport>? _iataIndex;
-  static Map<String, Airport>? _icaoIndex;
-  static SearchIndex? _searchIndex;
+  static Dataset? _dataset;
+  static Future<void>? _loading;
 
-  /// Search keys, importance scores and city indexes (built on first use).
-  static SearchIndex get searchIndex =>
-      _searchIndex ??= SearchIndex(loadAirports());
+  /// Whether the dataset is in memory.
+  static bool get isLoaded => _dataset != null;
 
-  /// Loads and returns all airports, using a cache after first load.
-  static List<Airport> loadAirports() {
-    if (_cache != null) return _cache!;
+  /// The dataset, parsed on the calling isolate if it is not loaded yet.
+  static Dataset get dataset => _dataset ??= _parse();
 
-    // Decode base64 -> gzip bytes -> JSON string -> List
-    final compressedBytes = base64.decode(airportDataBase64);
-    final decompressedBytes = decodeGzip(compressedBytes);
-    final jsonString = utf8.decode(decompressedBytes);
-    final jsonList = json.decode(jsonString) as List<dynamic>;
-
-    _cache = jsonList
-        .map((e) => Airport.fromJson(e as Map<String, dynamic>))
-        .toList(growable: false);
-
-    _buildIndices();
-    return _cache!;
+  /// Parses the dataset in a background isolate. Concurrent calls share one
+  /// load, and a dataset that was loaded in the meantime is kept.
+  static Future<void> loadInBackground() {
+    if (isLoaded) return Future.value();
+    return _loading ??= _loadInBackground();
   }
 
-  /// Returns the IATA index map for O(1) lookups.
-  static Map<String, Airport> get iataIndex {
-    if (_iataIndex == null) loadAirports();
-    return _iataIndex!;
-  }
-
-  /// Returns the ICAO index map for O(1) lookups.
-  static Map<String, Airport> get icaoIndex {
-    if (_icaoIndex == null) loadAirports();
-    return _icaoIndex!;
-  }
-
-  static void _buildIndices() {
-    _iataIndex = {};
-    _icaoIndex = {};
-    for (final airport in _cache!) {
-      if (airport.iata.isNotEmpty) {
-        _iataIndex![airport.iata.toUpperCase()] = airport;
-      }
-      if (airport.icao.isNotEmpty) {
-        _icaoIndex![airport.icao.toUpperCase()] = airport;
-      }
+  static Future<void> _loadInBackground() async {
+    try {
+      final loaded = await runInBackground(_parse);
+      _dataset ??= loaded;
+    } finally {
+      _loading = null;
     }
   }
 
-  /// Clears the cached data (useful for testing).
-  static void clearCache() {
-    _cache = null;
-    _iataIndex = null;
-    _icaoIndex = null;
-    _searchIndex = null;
+  static Dataset _parse() {
+    // Fusing the decoders parses the bytes directly, without a 12 MB string.
+    final rows =
+        utf8.decoder
+                .fuse(json.decoder)
+                .convert(decodeGzip(base64.decode(_payload)))
+            as List<dynamic>;
+    return Dataset(
+      List.unmodifiable([
+        for (final row in rows) Airport.fromJson(row as Map<String, dynamic>),
+      ]),
+    );
   }
+
+  /// Clears the cached data (useful for testing).
+  static void clearCache() => _dataset = null;
 }

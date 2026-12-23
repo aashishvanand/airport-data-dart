@@ -3,7 +3,7 @@ description: >-
   A comprehensive Dart library for retrieving airport information by IATA codes,
   ICAO codes, country, continent, timezone, and more. Includes geographic proximity
   search, distance calculation, bulk operations, and statistical analysis.
-version: 1.1.0
+version: 2.0.0
 homepage: https://airportdata.dev
 repository: https://github.com/aashishvanand/airport-data-dart
 issue_tracker: https://github.com/aashishvanand/airport-data-dart/issues
@@ -21,3 +21,4 @@ dev_dependencies:
 
 false_secrets:
   - /lib/src/airport_data_embedded.dart
+  - /lib/src/airport_data_embedded_lite.dart

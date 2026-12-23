@@ -9,3 +9,5 @@ export 'src/airport.dart';
 export 'src/airport_data.dart';
 export 'src/airport_search.dart';
 export 'src/airport_stats.dart';
+export 'src/airport_tools.dart' show AirportTool, airportTools;
+export 'src/exceptions.dart';

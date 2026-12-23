@@ -66,7 +66,7 @@ const cityAliases = <String, List<String>>{
   'brussels': ['BRU'], 'taipei': ['TPE'], 'nagoya': ['NGO'], 'macau': ['MFM'],
   'macao': ['MFM'], 'florence': ['FLR'], 'venice': ['VCE'], 'naples': ['NAP'],
   'cologne': ['CGN'], 'saint petersburg': ['LED'], 'st petersburg': ['LED'],
-  'rio': ['RIO'],
+  'rio': ['RIO'], 'izmir': ['IZM'],
   // Local names where the data uses the English name
   'roma': ['ROM'], 'milano': ['MIL'], 'moskva': ['MOW'], 'wien': ['VIE'],
   'praha': ['PRG'], 'lisboa': ['LIS'], 'geneve': ['GVA'], 'bruxelles': ['BRU'],
@@ -89,6 +89,33 @@ class Scored {
   final int index;
   double score;
   SearchMatchType matchType;
+}
+
+/// Whether each query word starts a different name word ("john john" needs two
+/// "john"s). A small bipartite match: a word takes a free name word, or moves
+/// its owner elsewhere.
+bool _prefixesDistinctWords(List<String> qTokens, List<String> nameTokens) {
+  if (qTokens.length > nameTokens.length) return false;
+  final owner = <int, int>{}; // name word index -> query word index
+  bool place(int qi, Set<int> seen) {
+    for (var ni = 0; ni < nameTokens.length; ni++) {
+      if (seen.contains(ni) || !nameTokens[ni].startsWith(qTokens[qi])) {
+        continue;
+      }
+      seen.add(ni);
+      final current = owner[ni];
+      if (current == null || place(current, seen)) {
+        owner[ni] = qi;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  for (var qi = 0; qi < qTokens.length; qi++) {
+    if (!place(qi, {})) return false;
+  }
+  return true;
 }
 
 /// Precomputed search keys, importance scores and city indexes for a dataset.
@@ -127,7 +154,7 @@ class SearchIndex {
   /// Tie-breaker: large scheduled airports first, then IATA-coded, then longer runways.
   static double importanceScore(Airport a) {
     var score = a.iata.isNotEmpty ? 15.0 : 0.0;
-    final runway = int.tryParse(a.runwayLength);
+    final runway = a.runwayLength;
     if (runway != null && runway > 0) {
       score += (runway < 16000 ? runway : 16000) / 1000;
     }
@@ -231,9 +258,8 @@ class SearchIndex {
     final matchedCityCodes = <String>{...?cityAliases[q]};
     final scored = <Scored>[];
 
-    // Multi-word typos ("john f kenedy"): every query word must match some name
-    // word, as a prefix (0 edits) or within the word's own typo budget, and the
-    // summed edits must stay within the whole query's budget.
+    // Multi-word typos ("john f kenedy"): a query word matches a name word as a
+    // prefix (0 edits) or within the word's own typo budget.
     final tokenDistances = <String, int>{};
     int tokenDistance(String token, String target) {
       return tokenDistances.putIfAbsent('$token $target', () {
@@ -244,19 +270,43 @@ class SearchIndex {
       });
     }
 
+    // Every query word must match a different name word; the edits add up and the
+    // total must stay within the query's budget ("john f kenedy" finds John F.
+    // Kennedy, but not "john john kenedy", which has one "john" too many). The
+    // cheapest assignment wins.
     int multiTokenDistance(List<String> nameTokens) {
-      var total = 0;
-      for (final t in qTokens) {
-        var best = maxEdits + 1;
-        for (final n in nameTokens) {
-          final d = tokenDistance(t, n);
-          if (d < best) best = d;
-          if (best == 0) break;
+      if (qTokens.length > nameTokens.length) return maxEdits + 1;
+      final candidates = <List<(int, int)>>[]; // (edits, name word index)
+      for (final token in qTokens) {
+        final options = <(int, int)>[];
+        for (var j = 0; j < nameTokens.length; j++) {
+          final d = tokenDistance(token, nameTokens[j]);
+          if (d <= maxEdits) options.add((d, j));
         }
-        total += best;
-        if (total > maxEdits) return maxEdits + 1;
+        if (options.isEmpty) return maxEdits + 1;
+        options.sort((x, y) => x.$1 != y.$1 ? x.$1 - y.$1 : x.$2 - y.$2);
+        candidates.add(options);
       }
-      return total;
+      // Words with the fewest options first, so dead ends are found early.
+      candidates.sort((x, y) => x.length - y.length);
+      var best = maxEdits + 1;
+      final used = <int>{};
+      void assign(int pos, int total) {
+        if (total >= best) return;
+        if (pos == candidates.length) {
+          best = total;
+          return;
+        }
+        for (final (d, j) in candidates[pos]) {
+          if (total + d >= best) break;
+          if (!used.add(j)) continue;
+          assign(pos + 1, total + d);
+          used.remove(j);
+        }
+      }
+
+      assign(0, 0);
+      return best;
     }
 
     for (var i = 0; i < airports.length; i++) {
@@ -290,9 +340,7 @@ class SearchIndex {
       } else if (key.name.startsWith(q)) {
         score = 6500;
         matchType = SearchMatchType.name;
-      } else if (qTokens.every(
-        (t) => key.nameTokens.any((n) => n.startsWith(t)),
-      )) {
+      } else if (_prefixesDistinctWords(qTokens, key.nameTokens)) {
         score = 5000;
         matchType = SearchMatchType.name;
       } else if (key.name.contains(q)) {
@@ -366,39 +414,3 @@ class SearchIndex {
     return scored.length > limit ? scored.sublist(0, limit) : scored;
   }
 }
-
-/// Retired IANA zone names and their current names. Resolved before looking up
-/// a zone, so the reported zone is current even if the database drops an alias.
-const Map<String, String> legacyTimeZones = {
-  'America/Godthab': 'America/Nuuk',
-  'America/Pangnirtung': 'America/Iqaluit',
-  'America/Rainy_River': 'America/Winnipeg',
-  'America/Thunder_Bay': 'America/Toronto',
-  'America/Nipigon': 'America/Toronto',
-  'America/Yellowknife': 'America/Edmonton',
-  'America/Montreal': 'America/Toronto',
-  'America/Santa_Isabel': 'America/Tijuana',
-  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
-  'America/Indianapolis': 'America/Indiana/Indianapolis',
-  'Europe/Kiev': 'Europe/Kyiv',
-  'Europe/Uzhgorod': 'Europe/Kyiv',
-  'Europe/Zaporozhye': 'Europe/Kyiv',
-  'Asia/Calcutta': 'Asia/Kolkata',
-  'Asia/Katmandu': 'Asia/Kathmandu',
-  'Asia/Rangoon': 'Asia/Yangon',
-  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
-  'Asia/Dacca': 'Asia/Dhaka',
-  'Asia/Thimbu': 'Asia/Thimphu',
-  'Asia/Ulan_Bator': 'Asia/Ulaanbaatar',
-  'Asia/Choibalsan': 'Asia/Ulaanbaatar',
-  'Asia/Chongqing': 'Asia/Shanghai',
-  'Asia/Harbin': 'Asia/Shanghai',
-  'Asia/Kashgar': 'Asia/Urumqi',
-  'Atlantic/Faeroe': 'Atlantic/Faroe',
-  'Australia/Currie': 'Australia/Hobart',
-  'Pacific/Enderbury': 'Pacific/Kanton',
-  'Pacific/Johnston': 'Pacific/Honolulu',
-  'Pacific/Ponape': 'Pacific/Pohnpei',
-  'Pacific/Truk': 'Pacific/Chuuk',
-  'Africa/Asmera': 'Africa/Asmara',
-};

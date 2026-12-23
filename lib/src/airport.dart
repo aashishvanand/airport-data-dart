@@ -38,12 +38,12 @@ class Airport {
       airport: (json['airport'] ?? '').toString(),
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
-      elevationFt: (json['elevation_ft'] ?? '').toString(),
+      elevationFt: _toNum(json['elevation_ft']),
       type: (json['type'] ?? '').toString(),
       scheduledService: _toBool(json['scheduled_service']),
       wikipedia: (json['wikipedia'] ?? '').toString(),
       website: (json['website'] ?? '').toString(),
-      runwayLength: (json['runway_length'] ?? '').toString(),
+      runwayLength: _toNum(json['runway_length']),
       flightradar24Url: (json['flightradar24_url'] ?? '').toString(),
       radarboxUrl: (json['radarbox_url'] ?? '').toString(),
       flightawareUrl: (json['flightaware_url'] ?? '').toString(),
@@ -64,6 +64,10 @@ class Airport {
 
   /// UTC offset in hours. A July snapshot that ignores daylight saving time;
   /// use `AirportData.getUtcOffset` for the offset at a given moment.
+  @Deprecated(
+    'A July snapshot that ignores daylight saving time. '
+    'Use AirportData.getUtcOffset instead.',
+  )
   final num utc;
 
   /// 2-letter ISO country code.
@@ -81,8 +85,8 @@ class Airport {
   /// Longitude coordinate.
   final double longitude;
 
-  /// Elevation in feet (may be empty string in source data).
-  final String elevationFt;
+  /// Elevation in feet, or null when unknown.
+  final num? elevationFt;
 
   /// Airport type (large_airport, medium_airport, small_airport, heliport, seaplane_base).
   final String type;
@@ -96,8 +100,8 @@ class Airport {
   /// Official airport website URL.
   final String website;
 
-  /// Longest runway length in feet (may be empty string in source data).
-  final String runwayLength;
+  /// Longest runway length in feet, or null when unknown.
+  final num? runwayLength;
 
   /// FlightRadar24 tracking URL.
   final String flightradar24Url;
@@ -183,6 +187,13 @@ class Airport {
     return map;
   }
 
+  /// Also reads text, which [toJson] wrote before 2.0.0 ('' when unknown).
+  /// NaN and infinity become null, because JSON cannot represent them.
+  static num? _toNum(dynamic value) {
+    final number = value is String ? num.tryParse(value) : value;
+    return number is num && number.isFinite ? number : null;
+  }
+
   static double _toDouble(dynamic value) {
     if (value is double) return value;
     if (value is int) return value.toDouble();
@@ -201,13 +212,21 @@ class Airport {
   @override
   String toString() => 'Airport($iata/$icao: $airport)';
 
+  /// Airports are equal when their codes and coordinates are. ICAO alone is not
+  /// enough: more than 1,200 airports have none, and a few have no code at all.
+  /// [distance] is not compared, so a proximity result equals the same airport
+  /// from a code lookup.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is Airport &&
           runtimeType == other.runtimeType &&
-          icao == other.icao;
+          iata == other.iata &&
+          icao == other.icao &&
+          faaCode == other.faaCode &&
+          latitude == other.latitude &&
+          longitude == other.longitude;
 
   @override
-  int get hashCode => icao.hashCode;
+  int get hashCode => Object.hash(iata, icao, faaCode, latitude, longitude);
 }

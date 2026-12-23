@@ -12,3 +12,6 @@ pubspec.lock
 # OS
 .DS_Store
 Thumbs.db
+
+# Coverage reports
+coverage/
