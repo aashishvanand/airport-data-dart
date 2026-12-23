@@ -38,12 +38,12 @@ class Airport {
       airport: (json['airport'] ?? '').toString(),
       latitude: _toDouble(json['latitude']),
       longitude: _toDouble(json['longitude']),
-      elevationFt: (json['elevation_ft'] ?? '').toString(),
+      elevationFt: _toNum(json['elevation_ft']),
       type: (json['type'] ?? '').toString(),
       scheduledService: _toBool(json['scheduled_service']),
       wikipedia: (json['wikipedia'] ?? '').toString(),
       website: (json['website'] ?? '').toString(),
-      runwayLength: (json['runway_length'] ?? '').toString(),
+      runwayLength: _toNum(json['runway_length']),
       flightradar24Url: (json['flightradar24_url'] ?? '').toString(),
       radarboxUrl: (json['radarbox_url'] ?? '').toString(),
       flightawareUrl: (json['flightaware_url'] ?? '').toString(),
@@ -85,9 +85,8 @@ class Airport {
   /// Longitude coordinate.
   final double longitude;
 
-  /// Elevation in feet as text, empty when unknown. See [elevationFeet] for the
-  /// number.
-  final String elevationFt;
+  /// Elevation in feet, or null when unknown.
+  final num? elevationFt;
 
   /// Airport type (large_airport, medium_airport, small_airport, heliport, seaplane_base).
   final String type;
@@ -101,9 +100,8 @@ class Airport {
   /// Official airport website URL.
   final String website;
 
-  /// Longest runway length in feet as text, empty when unknown. See
-  /// [runwayLengthFeet] for the number.
-  final String runwayLength;
+  /// Longest runway length in feet, or null when unknown.
+  final num? runwayLength;
 
   /// FlightRadar24 tracking URL.
   final String flightradar24Url;
@@ -127,12 +125,6 @@ class Airport {
 
   /// Optional distance field populated by proximity searches.
   final double? distance;
-
-  /// Elevation in feet, or null when unknown.
-  num? get elevationFeet => num.tryParse(elevationFt);
-
-  /// Longest runway length in feet, or null when unknown.
-  num? get runwayLengthFeet => num.tryParse(runwayLength);
 
   /// Creates a copy of this airport with an optional distance field.
   Airport copyWithDistance(double distance) {
@@ -193,6 +185,13 @@ class Airport {
       map['distance'] = distance;
     }
     return map;
+  }
+
+  /// Also reads text, which [toJson] wrote before 2.0.0 ('' when unknown).
+  /// NaN and infinity become null, because JSON cannot represent them.
+  static num? _toNum(dynamic value) {
+    final number = value is String ? num.tryParse(value) : value;
+    return number is num && number.isFinite ? number : null;
   }
 
   static double _toDouble(dynamic value) {

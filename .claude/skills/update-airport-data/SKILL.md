@@ -43,8 +43,7 @@ If a field gains a new type (`NoneType`, `str` in a numeric field, and so on), c
 and add a test for it. Also read the top of `../airport-data-js/CHANGELOG.md` for data fixes and breaking type changes.
 
 Decoder: `Airport.fromJson` in `lib/src/airport.dart`. It uses `?? ''` and `is num` checks, so it handles `null`.
-`elevationFt` / `runwayLength` are exposed as `String`s (empty when missing), `elevationFeet` / `runwayLengthFeet` as
-`num?`.
+`elevationFt` / `runwayLength` are `num?` (null when missing).
 
 ## 3. Regenerate derived files
 

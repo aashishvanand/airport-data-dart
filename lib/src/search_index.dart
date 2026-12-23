@@ -154,7 +154,7 @@ class SearchIndex {
   /// Tie-breaker: large scheduled airports first, then IATA-coded, then longer runways.
   static double importanceScore(Airport a) {
     var score = a.iata.isNotEmpty ? 15.0 : 0.0;
-    final runway = a.runwayLengthFeet;
+    final runway = a.runwayLength;
     if (runway != null && runway > 0) {
       score += (runway < 16000 ? runway : 16000) / 1000;
     }

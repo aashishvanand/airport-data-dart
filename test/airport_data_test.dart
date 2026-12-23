@@ -246,8 +246,8 @@ void main() {
       expect(airports.length, greaterThan(0));
       // Check sorted by runway length descending
       for (var i = 0; i < airports.length - 1; i++) {
-        final runway1 = int.tryParse(airports[i].runwayLength) ?? 0;
-        final runway2 = int.tryParse(airports[i + 1].runwayLength) ?? 0;
+        final runway1 = airports[i].runwayLength ?? 0;
+        final runway2 = airports[i + 1].runwayLength ?? 0;
         expect(runway1, greaterThanOrEqualTo(runway2));
       }
     });
@@ -261,8 +261,8 @@ void main() {
       expect(airports.length, lessThanOrEqualTo(5));
       // Check sorted by elevation descending
       for (var i = 0; i < airports.length - 1; i++) {
-        final elev1 = int.tryParse(airports[i].elevationFt) ?? 0;
-        final elev2 = int.tryParse(airports[i + 1].elevationFt) ?? 0;
+        final elev1 = airports[i].elevationFt ?? 0;
+        final elev2 = airports[i + 1].elevationFt ?? 0;
         expect(elev1, greaterThanOrEqualTo(elev2));
       }
     });
