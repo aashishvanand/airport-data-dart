@@ -6,7 +6,7 @@ description: Sync data/airports.json from airport-data-js into airport-data-dart
 # Update airport data (airport-data-dart)
 
 `airport-data-js` is the source of truth for the dataset. This repo ships a copy of it.
-Work from the repo root (`/Users/aashishvanand/Code/airport-data-dart`).
+Work from the repo root, with airport-data-js checked out next to it.
 
 ## 1. Get the new data
 
@@ -43,15 +43,15 @@ If a field gains a new type (`NoneType`, `str` in a numeric field, and so on), c
 and add a test for it. Also read the top of `../airport-data-js/CHANGELOG.md` for data fixes and breaking type changes.
 
 Decoder: `Airport.fromJson` in `lib/src/airport.dart`. It uses `?? ''` and `is num` checks, so it handles `null`.
-`elevationFt` / `runwayLength` are exposed as `String`s (empty when missing).
+`elevationFt` / `runwayLength` are exposed as `String`s (empty when missing), `elevationFeet` / `runwayLengthFeet` as
+`num?`.
 
 ## 3. Regenerate derived files
 
-Both of these files are committed and must be regenerated:
+These files are committed and must be regenerated:
 ```bash
-dart run tool/generate_embedded_data.dart          # regenerates lib/src/airport_data_embedded.dart
-gzip -9 -n -c data/airports.json > data/airports.json.gz
-gunzip -c data/airports.json.gz | md5; md5 -q data/airports.json   # the two must match
+dart run tool/generate_embedded_data.dart   # both lib/src/airport_data_embedded*.dart and data/airports.json.gz
+dart run tool/check_data.dart               # validates the data and the generated files
 ```
 
 ## 4. Check for dependency updates
@@ -75,6 +75,9 @@ pub.dev rejects versions that already exist, so check `curl -s https://pub.dev/a
 dart analyze --fatal-infos
 dart format --output=none --set-exit-if-changed .
 dart test
+dart run tool/check_data.dart
+dart run --define=airport_data.lite=true tool/check_lite.dart
+dart pub publish --dry-run   # after committing
 ```
 
 If a test fails, confirm the failure comes from a real data change (new airport count, corrected
@@ -85,13 +88,14 @@ coordinates, and so on) before you update the expected value.
 Stage explicit paths only. Never use `git add .`, because there are untracked local files.
 
 ```bash
-git add pubspec.yaml CHANGELOG.md data/airports.json data/airports.json.gz lib/src/airport_data_embedded.dart
+git add pubspec.yaml CHANGELOG.md data/airports.json data/airports.json.gz lib/src/airport_data_embedded*.dart
 git commit -m "feat: sync airport data with airport-data-js and bump version to X.Y.Z"
 git push origin main
-gh run list --branch main --limit 1        # then: gh run watch <id> --exit-status
+# The CI run of this exact commit; other workflows on main do not run these checks
+gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)"   # then: gh run watch <id> --exit-status
 ```
 
-## 8. Release (only after CI on main is green; publishing is irreversible)
+## 8. Release (only after CI is green for the commit you tag; publishing is irreversible)
 
 pub.dev publishes from a tag ref, not a branch:
 ```bash

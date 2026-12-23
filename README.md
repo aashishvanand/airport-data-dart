@@ -8,7 +8,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  airport_data: ^1.0.0
+  airport_data: ^1.1.0
 ```
 
 Then run:
@@ -31,6 +31,32 @@ dart pub get
 
 On `dart:io` platforms (mobile, desktop, CLI), gzip decompression uses the native codec for maximum performance. On web, a pure-Dart fallback from `package:archive` is used automatically — no configuration needed.
 
+## Loading the Data
+
+The first call parses the dataset, which takes around 100 ms on a desktop and longer on a phone. In a Flutter app, load
+it in a background isolate at startup so that the UI does not freeze:
+
+```dart
+await AirportData.init();
+AirportData.isLoaded; // true
+```
+
+This is optional: every function also works without it. The web has no isolates, so `init()` still uses the main thread
+there.
+
+### Smaller builds
+
+The lite dataset has only the airports with an IATA code (about 10,200) and leaves out the website, Wikipedia and flight
+tracker links. It makes a compiled app about 1 MB smaller and loads faster. The API is the same. Choose it at compile
+time, and the full dataset is left out of the app:
+
+```bash
+flutter build apk --dart-define=airport_data.lite=true
+dart compile exe --define=airport_data.lite=true bin/main.dart
+```
+
+`AirportData.isLite` tells which dataset a build has.
+
 ## Features
 
 - Comprehensive airport database with worldwide coverage
@@ -50,6 +76,7 @@ On `dart:io` platforms (mobile, desktop, CLI), gzip decompression uses the nativ
 - Statistical analysis by country and continent
 - Bulk operations for multiple airports
 - Code validation utilities
+- Tool definitions for LLM function calling (`airportTools`, `AirportData.executeTool`)
 - Airport ranking by runway length and elevation
 
 ## Airport Data Structure
@@ -61,7 +88,7 @@ Airport(
   iata: 'SIN',                    // 3-letter IATA code
   icao: 'WSSS',                   // 4-letter ICAO code
   time: 'Asia/Singapore',         // Timezone identifier
-  utc: 8,                         // UTC offset (July snapshot, ignores DST: use getUtcOffset)
+  utc: 8,                         // Deprecated: July snapshot, ignores DST. Use getUtcOffset
   countryCode: 'SG',              // 2-letter country code
   continent: 'AS',                // 2-letter continent code (AS, EU, NA, SA, AF, OC, AN)
   airport: 'Singapore Changi Airport',  // Airport name
@@ -70,12 +97,12 @@ Airport(
   faaCode: '',                    // FAA identifier for US airports without a 4-letter ICAO code (e.g. '80F')
   latitude: 1.35019,              // Latitude coordinate
   longitude: 103.994003,          // Longitude coordinate
-  elevationFt: '22',              // Elevation in feet
+  elevationFt: '22',              // Elevation in feet as text; elevationFeet is the number (or null)
   type: 'large_airport',          // Airport type
   scheduledService: true,         // Has scheduled commercial service
   wikipedia: 'https://en.wikipedia.org/wiki/Singapore_Changi_Airport',
   website: 'https://www.changiairport.com',
-  runwayLength: '13200',          // Longest runway in feet
+  runwayLength: '13200',          // Longest runway in feet as text; runwayLengthFeet is the number (or null)
   flightradar24Url: 'https://www.flightradar24.com/airport/SIN',
   radarboxUrl: 'https://www.radarbox.com/airport/WSSS',
   flightawareUrl: 'https://www.flightaware.com/live/airport/WSSS',
@@ -125,7 +152,7 @@ final airports = AirportData.getAirportByIcao('EGLL');
 ```
 
 #### `AirportData.searchByName(String query)`
-Searches for airports by name (case- and accent-insensitive, at least 2 letters or digits).
+Searches for airports by name (case- and accent-insensitive, at least 2 Latin letters or digits).
 
 ```dart
 final airports = AirportData.searchByName('Heathrow');
@@ -226,12 +253,14 @@ Finds all airports within a specific timezone.
 
 ```dart
 final londonAirports = AirportData.getAirportsByTimezone('Europe/London');
+AirportData.getAirportsByTimezone('Europe/Kiev'); // Same as 'Europe/Kyiv'
 ```
 
 ### Advanced Functions
 
 #### `AirportData.findAirports(AirportFilter filters)`
-Finds airports matching multiple criteria.
+Finds airports matching multiple criteria. `AirportFilter` also accepts `iata`, `icao`, `time`, `airport`, `elevationFt`,
+`runwayLength` and the URL fields; `findNearestAirport` and `getAirportCount` take the same filters.
 
 ```dart
 // Find large airports in Great Britain with scheduled service
@@ -331,7 +360,7 @@ final airports = AirportData.getMultipleAirports(['SIN', 'LHR', 'JFK', 'WSSS']);
 ```
 
 #### `AirportData.calculateDistanceMatrix(List<String> codes)`
-Calculates distances between all pairs of airports in a list.
+Calculates distances between all pairs of airports in a list (2 to 100 codes).
 
 ```dart
 final matrix = AirportData.calculateDistanceMatrix(['SIN', 'LHR', 'JFK']);
@@ -392,21 +421,54 @@ Checks if an airport has scheduled commercial service.
 AirportData.isAirportOperational('SIN'); // true
 ```
 
+## LLM Tools
+
+`airportTools` describes the library's functions as JSON Schema, with the same names and schemas as
+[airport-data-js](https://github.com/aashishvanand/airport-data-js). `AirportData.executeTool` checks the arguments a
+model produced against the schema, runs the function and returns a value you can pass to `jsonEncode`.
+
+```dart
+// Anthropic tool use
+final tools = [
+  for (final tool in airportTools)
+    {'name': tool.name, 'description': tool.description, 'input_schema': tool.parameters},
+];
+// OpenAI function calling
+final functions = [
+  for (final tool in airportTools) {'type': 'function', 'function': tool.toJson()},
+];
+
+final result = AirportData.executeTool('search', {'query': 'New York', 'limit': 3});
+```
+
+Unknown tool names and arguments that do not match the schema throw an `AirportValidationException`, whose message you
+can send back to the model.
+
 ## Error Handling
 
-Functions throw exceptions for invalid input or when no data is found:
+Everything the library throws is an `AirportDataException`:
+
+- `AirportValidationException`: the input is malformed, such as a 2-letter IATA code or a latitude of 91.
+- `AirportNotFoundException`: a lookup for one airport, statistics, or `findNearestAirport` with filters found nothing.
+
+Functions that return a list of matches (by country, continent, type, city, time zone, ...) return an empty list instead.
 
 ```dart
 try {
   AirportData.getAirportByIata('XYZ');
-} on StateError catch (e) {
+} on AirportDataException catch (e) {
   print(e.message); // "No data found for IATA code: XYZ"
 }
 ```
 
+Code that catches `StateError` or `ArgumentError`, as needed before 1.1.0, keeps working. Both exceptions match both of
+those types, so to handle bad input and missing airports differently, catch the two new types instead.
+
 ## Data Source
 
-This library uses a comprehensive dataset of worldwide airports with regular updates to ensure accuracy and completeness.
+The dataset is the one of [airport-data-js](https://github.com/aashishvanand/airport-data-js), which is based on
+[OurAirports](https://ourairports.com/data/) (public domain) with corrections. Time zone rules come from the
+[IANA tz database](https://www.iana.org/time-zones) through [`package:timezone`](https://pub.dev/packages/timezone).
 
 ## License
 

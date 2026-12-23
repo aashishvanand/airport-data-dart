@@ -3,7 +3,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// Generates lib/src/airport_data_embedded.dart from data/airports.json.
+import 'src/lite.dart';
+
+/// Generates the embedded datasets and data/airports.json.gz from
+/// data/airports.json.
 ///
 /// Run this whenever the airport data is updated:
 ///   dart run tool/generate_embedded_data.dart
@@ -15,47 +18,44 @@ void main() {
     exit(1);
   }
 
-  print('Reading data/airports.json...');
   final jsonBytes = jsonFile.readAsBytesSync();
-  print(
-    '  JSON size: ${(jsonBytes.length / 1024 / 1024).toStringAsFixed(1)} MB',
+  final compressed = _gzip(jsonBytes);
+  File('data/airports.json.gz').writeAsBytesSync(compressed);
+  print('Generated data/airports.json.gz');
+
+  _writeDart(
+    'lib/src/airport_data_embedded.dart',
+    'airportDataBase64',
+    'Base64-encoded gzip-compressed airport JSON data.',
+    compressed,
   );
+  _writeDart(
+    'lib/src/airport_data_embedded_lite.dart',
+    'airportDataLiteBase64',
+    'The lite dataset: airports with an IATA code, without URL fields.',
+    _gzip(utf8.encode(liteJson(utf8.decode(jsonBytes)))),
+  );
+}
 
-  print('Compressing with gzip (level 9)...');
-  final codec = GZipCodec(level: 9);
-  final gzBytes = codec.encode(jsonBytes);
-  print('  Compressed size: ${(gzBytes.length / 1024).toStringAsFixed(0)} KB');
+List<int> _gzip(List<int> bytes) => GZipCodec(level: 9).encode(bytes);
 
-  print('Encoding to base64...');
-  final b64 = base64.encode(gzBytes);
-  print('  Base64 length: ${b64.length} chars');
+void _writeDart(String path, String name, String doc, List<int> compressed) {
+  final b64 = base64.encode(compressed);
 
   // Split into chunks of 76 chars for readability
-  final chunks = <String>[];
-  for (var i = 0; i < b64.length; i += 76) {
-    final end = (i + 76 < b64.length) ? i + 76 : b64.length;
-    chunks.add("'${b64.substring(i, end)}'");
-  }
+  final chunks = [
+    for (var i = 0; i < b64.length; i += 76)
+      "    '${b64.substring(i, i + 76 < b64.length ? i + 76 : b64.length)}'",
+  ];
 
-  final sb = StringBuffer();
-  sb.writeln('// GENERATED FILE - DO NOT EDIT');
-  sb.writeln(
-    '// This file contains gzip-compressed airport data encoded as base64.',
-  );
-  sb.writeln('// Regenerate with: dart run tool/generate_embedded_data.dart');
-  sb.writeln('');
-  sb.writeln('/// Base64-encoded gzip-compressed airport JSON data.');
-  sb.writeln('const airportDataBase64 =');
-  for (var i = 0; i < chunks.length; i++) {
-    if (i < chunks.length - 1) {
-      sb.writeln('    ${chunks[i]}');
-    } else {
-      sb.writeln('    ${chunks[i]};');
-    }
-  }
+  File(path).writeAsStringSync('''
+// GENERATED FILE - DO NOT EDIT
+// This file contains gzip-compressed airport data encoded as base64.
+// Regenerate with: dart run tool/generate_embedded_data.dart
 
-  final outputFile = File('lib/src/airport_data_embedded.dart');
-  outputFile.writeAsStringSync(sb.toString());
-  print('Generated ${outputFile.path}');
-  print('  ${chunks.length} lines of base64 data');
+/// $doc
+const $name =
+${chunks.join('\n')};
+''');
+  print('Generated $path (${(b64.length / 1024).round()} KB of base64)');
 }

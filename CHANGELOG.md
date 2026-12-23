@@ -1,9 +1,10 @@
 ## 1.1.0
 
-- Sync airport data with airport-data-js 4.1.1 (18,765 airports). Every airport now has `city` and `cityCode`
+- Sync airport data with airport-data-js 4.2.0 (18,766 airports). Every airport now has `city` and `cityCode`
   (IATA metro code such as `NYC`, `LON`), and 87 US airports have `faaCode` (FAA identifiers like `80F` that were
   previously stored in `icao`). Upstream fixes include merged duplicate airports (`HBE` is now `ALY`), corrected
-  continents, coordinates and cities, and HTTPS links.
+  continents, coordinates and cities, HTTPS links, about 9,600 corrected or added elevations (Key West EYW had 19,371 ft;
+  it is 3) and more than 7,000 corrected or added runway lengths.
 - New `AirportData.search`: ranked, accent-insensitive, typo-tolerant search across codes, cities and names, with
   metro-area expansion and common former city names (Bombay, Peking, ...).
 - New `getAirportsByCity` and `getAirportsByCityCode`.
@@ -19,8 +20,29 @@
   return `true`.
 - `search` matches typos in multi-word names: `search('John F Kenedy')` finds JFK and `search('Charles de Gaule')`
   finds CDG.
-- 131 airports used retired time zone names (`America/Yellowknife`, `America/Godthab`, `Europe/Kiev`, ...); they now
-  use the current names, and the time helpers map retired names before looking up a zone.
+- Each query word must match a different word of the airport name: `search('john john kennedy')` no longer finds JFK.
+  `getAirportsByCity('Izmir')` and `search('izmir')` find both ADB and IGL.
+- Retired time zone spellings in the data are renamed (`America/Godthab` to `America/Nuuk`, `Europe/Kiev` to
+  `Europe/Kyiv`), and `getAirportsByTimezone` accepts both. Zones that IANA merged into others, such as
+  `America/Yellowknife`, keep their own name.
+- New `AirportData.init()` loads the data in a background isolate, so a Flutter app does not freeze on the first lookup,
+  and `AirportData.isLoaded`.
+- New lite dataset, chosen with `--define=airport_data.lite=true` (`--dart-define` in Flutter): only airports with an IATA
+  code, without URL fields. `AirportData.isLite` tells which one a build has.
+- Lookups by country, continent, type and time zone use indexes, and nearby and nearest searches a latitude index,
+  instead of scanning every airport.
+- New `airportTools` and `AirportData.executeTool` for LLM function calling, matching airport-data-js.
+- New exceptions: `AirportValidationException` and `AirportNotFoundException`, both `AirportDataException`s. They are also
+  `StateError`s and `ArgumentError`s, so existing `on` clauses keep working. If you have separate handlers for the two,
+  switch to the new types: the first handler now catches both.
+- Invalid input now throws instead of returning nothing or being ignored: malformed IATA, ICAO, country and continent
+  codes, coordinates out of range, a radius that is not positive, an empty airport type, more than 100 codes in
+  `calculateDistanceMatrix`, a city name over 100 characters, and an invalid `limit` or `sortBy` in
+  `getLargestAirportsByContinent`.
+- `AirportFilter` also gains `iata`, `icao`, `time`, `airport`, `elevationFt`, `runwayLength` and the URL fields.
+- New `Airport.elevationFeet` and `Airport.runwayLengthFeet` return numbers, or null when unknown.
+- `Airport.utc` is deprecated: it ignores daylight saving time. Use `AirportData.getUtcOffset`.
+- Fix: `Airport` equality compared only the ICAO code, so the 1,235 airports without one were all equal.
 
 ## 1.0.3
 

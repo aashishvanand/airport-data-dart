@@ -1,23 +1,57 @@
-import 'dart:math';
-
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'airport.dart';
 import 'airport_search.dart';
 import 'airport_stats.dart';
+import 'airport_tools.dart' as tools;
 import 'data_loader.dart';
+import 'dataset.dart';
+import 'daylight_saving.dart';
+import 'exceptions.dart';
 import 'search_index.dart';
+import 'time_zone_names.dart';
 
 /// Main class providing all airport data lookup and analysis functions.
+///
+/// Every error is an [AirportDataException]: an [AirportValidationException] for
+/// malformed input, or an [AirportNotFoundException] when a lookup for one
+/// airport, or statistics, find nothing. Functions that return a list of matches
+/// return an empty list instead.
 class AirportData {
+  // =========================================================================
+  // Loading
+  // =========================================================================
+
+  /// Loads the dataset in a background isolate.
+  ///
+  /// The first lookup otherwise parses it on the calling isolate, which shows as
+  /// a pause in a Flutter app. Call this once at startup, or while a splash
+  /// screen is visible. It returns immediately when the data is already loaded,
+  /// and every other function works without it. On the web, which has no
+  /// isolates, the work still happens on the main thread.
+  ///
+  /// ```dart
+  /// await AirportData.init();
+  /// ```
+  static Future<void> init() => DataLoader.loadInBackground();
+
+  /// Whether the dataset is in memory, so lookups do not have to parse it.
+  static bool get isLoaded => DataLoader.isLoaded;
+
+  /// Whether this build uses the smaller lite dataset: only airports with an IATA
+  /// code, and no website, Wikipedia or tracker links. Choose it at compile time
+  /// with `--define=airport_data.lite=true` (`--dart-define` in Flutter).
+  static const bool isLite = isLiteBuild;
+
   // =========================================================================
   // Core Search Functions
   // =========================================================================
 
   /// Finds an airport by its 3-letter IATA code.
   ///
-  /// Returns a list containing the matching airport, or throws if not found.
+  /// Returns a list containing the matching airport, or throws an
+  /// [AirportNotFoundException] if there is none.
   /// The IATA code is case-insensitive.
   ///
   /// ```dart
@@ -25,15 +59,15 @@ class AirportData {
   /// print(airports.first.airport); // "London Heathrow Airport"
   /// ```
   static List<Airport> getAirportByIata(String iataCode) {
-    final code = iataCode.trim().toUpperCase();
-    if (code.isEmpty) {
-      throw ArgumentError('IATA code cannot be empty');
-    }
-
-    final airport = DataLoader.iataIndex[code];
+    final code = _code(
+      iataCode,
+      _threeAlphanumerics,
+      "Invalid IATA format. Please provide a 3-character code, e.g. 'LHR'",
+    );
+    final airport = DataLoader.dataset.byIata[code];
 
     if (airport == null) {
-      throw StateError('No data found for IATA code: $iataCode');
+      throw AirportNotFoundException('No data found for IATA code: $iataCode');
     }
 
     return [airport];
@@ -41,7 +75,8 @@ class AirportData {
 
   /// Finds an airport by its 4-character ICAO code.
   ///
-  /// Returns a list containing the matching airport, or throws if not found.
+  /// Returns a list containing the matching airport, or throws an
+  /// [AirportNotFoundException] if there is none.
   /// The ICAO code is case-insensitive.
   ///
   /// ```dart
@@ -49,23 +84,23 @@ class AirportData {
   /// print(airports.first.airport); // "London Heathrow Airport"
   /// ```
   static List<Airport> getAirportByIcao(String icaoCode) {
-    final code = icaoCode.trim().toUpperCase();
-    if (code.isEmpty) {
-      throw ArgumentError('ICAO code cannot be empty');
-    }
-
-    final airport = DataLoader.icaoIndex[code];
+    final code = _code(
+      icaoCode,
+      _fourAlphanumerics,
+      "Invalid ICAO format. Please provide a 4-character code, e.g. 'EGLL'",
+    );
+    final airport = DataLoader.dataset.byIcao[code];
 
     if (airport == null) {
-      throw StateError('No data found for ICAO code: $icaoCode');
+      throw AirportNotFoundException('No data found for ICAO code: $icaoCode');
     }
 
     return [airport];
   }
 
   /// Searches for airports by name: partial, case- and accent-insensitive
-  /// matching ("Zurich" matches "Zürich"). The query needs at least 2 letters
-  /// or digits. For city-aware, ranked results use [search].
+  /// matching ("Zurich" matches "Zürich"). The query needs at least 2 Latin
+  /// letters or digits. For city-aware, ranked results use [search].
   ///
   /// ```dart
   /// final airports = AirportData.searchByName('Heathrow');
@@ -73,12 +108,12 @@ class AirportData {
   static List<Airport> searchByName(String query) {
     final normalized = normalizeText(query);
     if (normalized.length < 2) {
-      throw ArgumentError(
-        'Search query must contain at least 2 letters or digits',
+      throw AirportValidationException(
+        'Search query must contain at least 2 Latin letters or digits',
       );
     }
 
-    final index = DataLoader.searchIndex;
+    final index = DataLoader.dataset.searchIndex;
     final airports = index.airports;
     return [
       for (var i = 0; i < airports.length; i++)
@@ -105,8 +140,8 @@ class AirportData {
   /// AirportData.search('paris', limit: 3, scheduledOnly: true);
   /// ```
   ///
-  /// Throws [ArgumentError] if the query (at most 100 characters, with at
-  /// least 2 letters or digits) or an option is invalid.
+  /// Throws an [AirportValidationException] if the query (at most 100 characters,
+  /// with at least 2 Latin letters or digits) or an option is invalid.
   static List<AirportSearchResult> search(
     String query, {
     int limit = 10,
@@ -116,33 +151,35 @@ class AirportData {
     bool fuzzy = true,
   }) {
     if (query.runes.length > 100) {
-      throw ArgumentError('Search query must not exceed 100 characters');
+      throw AirportValidationException(
+        'Search query must not exceed 100 characters',
+      );
     }
     if (normalizeText(query).length < 2) {
-      throw ArgumentError(
-        'Search query must contain at least 2 letters or digits',
+      throw AirportValidationException(
+        'Search query must contain at least 2 Latin letters or digits',
       );
     }
     if (limit < 1 || limit > 100) {
-      throw ArgumentError('Invalid limit. Must be between 1 and 100');
+      throw AirportValidationException(
+        'Invalid limit. Must be between 1 and 100',
+      );
     }
     if (types != null &&
         (types.isEmpty || types.any((t) => t.trim().isEmpty))) {
-      throw ArgumentError(
+      throw AirportValidationException(
         'Invalid types. Expected a non-empty list of airport type strings',
       );
     }
     String? country;
     if (countryCode != null) {
-      final cc = countryCode.trim();
-      if (!RegExp(r'^[A-Za-z]{2}$').hasMatch(cc)) {
-        throw ArgumentError(
-          "Invalid countryCode. Expected a 2-letter country code, e.g. 'GB'",
-        );
-      }
-      country = cc.toUpperCase();
+      country = _code(
+        countryCode,
+        _twoLetters,
+        "Invalid countryCode. Expected a 2-letter country code, e.g. 'GB'",
+      );
     }
-    final index = DataLoader.searchIndex;
+    final index = DataLoader.dataset.searchIndex;
     return [
       for (final s in index.rank(
         query,
@@ -172,11 +209,14 @@ class AirportData {
   /// AirportData.getAirportsByCity('sao paulo'); // GRU, CGH, ...
   /// ```
   static List<Airport> getAirportsByCity(String city) {
+    if (city.runes.length > 100) {
+      throw AirportValidationException('City must not exceed 100 characters');
+    }
     final key = normalizeText(city);
     if (key.isEmpty) {
-      throw ArgumentError('City must be a non-empty string');
+      throw AirportValidationException('City must be a non-empty string');
     }
-    return DataLoader.searchIndex.byCity(key);
+    return DataLoader.dataset.searchIndex.byCity(key);
   }
 
   /// Finds all airports sharing an IATA city/metro code ("NYC" -> JFK, EWR,
@@ -187,13 +227,12 @@ class AirportData {
   /// AirportData.getAirportsByCityCode('NYC');
   /// ```
   static List<Airport> getAirportsByCityCode(String cityCode) {
-    final code = cityCode.trim().toUpperCase();
-    if (!RegExp(r'^[A-Z]{3}$').hasMatch(code)) {
-      throw ArgumentError(
-        "Invalid city code format. Please provide a 3-letter code, e.g. 'NYC'",
-      );
-    }
-    return DataLoader.searchIndex.byCityCode(code);
+    final code = _code(
+      cityCode,
+      _threeLetters,
+      "Invalid city code format. Please provide a 3-letter code, e.g. 'NYC'",
+    );
+    return DataLoader.dataset.searchIndex.byCityCode(code);
   }
 
   // =========================================================================
@@ -202,8 +241,8 @@ class AirportData {
 
   /// Finds airports within a specified radius of given coordinates.
   ///
-  /// [lat] and [lon] are the center coordinates.
-  /// [radiusKm] is the search radius in kilometers. [limit] optionally caps
+  /// [lat] (-90 to 90) and [lon] (-180 to 180) are the center coordinates.
+  /// [radiusKm] is the search radius in kilometers, above 0. [limit] optionally caps
   /// the number of results (the nearest ones).
   ///
   /// Returns airports sorted by distance (nearest first), each with a
@@ -219,31 +258,18 @@ class AirportData {
     double radiusKm, {
     int? limit,
   }) {
-    if (limit != null && limit < 1) {
-      throw ArgumentError('Invalid limit. Must be a positive integer');
-    }
-    final airports = DataLoader.loadAirports();
-    final results = <Airport>[];
-
-    for (final airport in airports) {
-      final dist = _haversineDistance(
-        lat,
-        lon,
-        airport.latitude,
-        airport.longitude,
+    _checkCoordinates(lat, lon);
+    if (!radiusKm.isFinite || radiusKm <= 0) {
+      throw AirportValidationException(
+        'Invalid radius. Must be a positive finite number in kilometers',
       );
-      if (dist <= radiusKm) {
-        results.add(
-          airport.copyWithDistance(double.parse(dist.toStringAsFixed(2))),
-        );
-      }
     }
-
-    results.sort((a, b) => a.distance!.compareTo(b.distance!));
-    if (limit != null && results.length > limit) {
-      return results.sublist(0, limit);
-    }
-    return results;
+    _checkLimit(limit);
+    final matches = DataLoader.dataset.within(lat, lon, radiusKm);
+    return [
+      for (final (airport, distance) in matches.take(limit ?? matches.length))
+        airport.copyWithDistance(_round2(distance)),
+    ];
   }
 
   /// Calculates the great-circle distance between two airports.
@@ -255,17 +281,10 @@ class AirportData {
   /// print(distance); // approximately 5541
   /// ```
   static double calculateDistance(String code1, String code2) {
-    final airport1 = _resolveAirport(code1);
-    final airport2 = _resolveAirport(code2);
+    final airport1 = _requireAirport(code1);
+    final airport2 = _requireAirport(code2);
 
-    if (airport1 == null) {
-      throw ArgumentError('Airport not found for code: $code1');
-    }
-    if (airport2 == null) {
-      throw ArgumentError('Airport not found for code: $code2');
-    }
-
-    return _haversineDistance(
+    return haversineDistance(
       airport1.latitude,
       airport1.longitude,
       airport2.latitude,
@@ -279,20 +298,14 @@ class AirportData {
 
   /// Finds all airports in a specific country.
   ///
-  /// [countryCode] is a 2-letter ISO country code (case-insensitive).
+  /// [countryCode] is a 2-letter ISO country code (case-insensitive). Returns an
+  /// empty list when the country has no airports.
   ///
   /// ```dart
   /// final usAirports = AirportData.getAirportByCountryCode('US');
   /// ```
   static List<Airport> getAirportByCountryCode(String countryCode) {
-    final code = countryCode.trim().toUpperCase();
-    if (code.isEmpty) {
-      throw ArgumentError('Country code cannot be empty');
-    }
-
-    final airports = DataLoader.loadAirports();
-
-    return airports.where((a) => a.countryCode == code).toList();
+    return DataLoader.dataset.inCountry(_countryCode(countryCode)).toList();
   }
 
   /// Finds all airports on a specific continent.
@@ -303,20 +316,15 @@ class AirportData {
   /// final asianAirports = AirportData.getAirportByContinent('AS');
   /// ```
   static List<Airport> getAirportByContinent(String continentCode) {
-    final code = continentCode.trim().toUpperCase();
-    if (code.isEmpty) {
-      throw ArgumentError('Continent code cannot be empty');
-    }
-
-    final airports = DataLoader.loadAirports();
-
-    return airports.where((a) => a.continent == code).toList();
+    return DataLoader.dataset
+        .onContinent(_continentCode(continentCode))
+        .toList();
   }
 
   /// Finds airports by their type.
   ///
   /// Available types: large_airport, medium_airport, small_airport,
-  /// heliport, seaplane_base.
+  /// heliport, seaplane_base, closed. An unknown type returns an empty list.
   ///
   /// Using 'airport' as the type returns large, medium, and small airports.
   /// The search is case-insensitive.
@@ -327,30 +335,29 @@ class AirportData {
   /// final firstFive = AirportData.getAirportsByType('large_airport', limit: 5);
   /// ```
   static List<Airport> getAirportsByType(String type, {int? limit}) {
-    if (limit != null && limit < 1) {
-      throw ArgumentError('Invalid limit. Must be a positive integer');
-    }
+    _checkLimit(limit);
     final lowerType = type.trim().toLowerCase();
-    final airports = DataLoader.loadAirports();
-
-    final matches = lowerType == 'airport'
-        ? airports.where((a) => a.type.toLowerCase().contains('airport'))
-        : airports.where((a) => a.type.toLowerCase() == lowerType);
-    return (limit != null ? matches.take(limit) : matches).toList();
+    if (lowerType.isEmpty) {
+      throw AirportValidationException('Airport type cannot be empty');
+    }
+    final matches = DataLoader.dataset.ofType(lowerType);
+    return matches.take(limit ?? matches.length).toList();
   }
 
   /// Finds all airports within a specific timezone.
+  ///
+  /// Retired spellings work too: 'Europe/Kiev' finds the 'Europe/Kyiv' airports.
+  /// An unknown timezone returns an empty list.
   ///
   /// ```dart
   /// final londonAirports = AirportData.getAirportsByTimezone('Europe/London');
   /// ```
   static List<Airport> getAirportsByTimezone(String timezone) {
-    if (timezone.isEmpty) {
-      throw ArgumentError('Timezone cannot be empty');
+    final name = timezone.trim();
+    if (name.isEmpty) {
+      throw AirportValidationException('Timezone cannot be empty');
     }
-
-    final airports = DataLoader.loadAirports();
-    return airports.where((a) => a.time == timezone).toList();
+    return DataLoader.dataset.inTimeZone(name).toList();
   }
 
   // =========================================================================
@@ -359,15 +366,7 @@ class AirportData {
 
   /// Finds airports matching multiple criteria.
   ///
-  /// Supported filter keys:
-  /// - `country_code`: 2-letter country code
-  /// - `continent`: 2-letter continent code
-  /// - `type`: airport type (or 'airport' for all airport types)
-  /// - `has_scheduled_service`: bool
-  /// - `min_runway_ft`: minimum runway length in feet
-  /// - `city`: exact city name
-  /// - `city_code`: IATA city/metro code
-  /// - `faa_code`: FAA location identifier
+  /// Every filter that is set must match; see [AirportFilter] for the fields.
   ///
   /// ```dart
   /// final airports = AirportData.findAirports(AirportFilter(
@@ -376,54 +375,70 @@ class AirportData {
   ///   hasScheduledService: true,
   /// ));
   /// ```
-  static List<Airport> findAirports(AirportFilter filters) {
-    final airports = DataLoader.loadAirports();
+  static List<Airport> findAirports(AirportFilter filters) =>
+      _matching(filters).toList();
 
-    return airports.where((a) {
-      if (filters.countryCode != null &&
-          a.countryCode.toUpperCase() !=
-              filters.countryCode!.trim().toUpperCase()) {
-        return false;
-      }
+  /// Airports matching [filters] in dataset order, scanning only the smallest
+  /// index that applies.
+  static Iterable<Airport> _matching(AirportFilter filters) {
+    final data = DataLoader.dataset;
+    final countryCode = filters.countryCode?.trim().toUpperCase();
+    final continent = filters.continent?.trim().toUpperCase();
+    final type = filters.type?.trim().toLowerCase();
+    final cityCode = filters.cityCode?.trim().toUpperCase();
+    final faaCode = filters.faaCode?.trim().toUpperCase();
+    final iata = filters.iata?.trim().toUpperCase();
+    final icao = filters.icao?.trim().toUpperCase();
+    final time = filters.time?.trim();
 
-      if (filters.continent != null &&
-          a.continent.toUpperCase() !=
-              filters.continent!.trim().toUpperCase()) {
-        return false;
-      }
+    var candidates = data.airports;
+    void narrow(List<Airport> indexed) {
+      if (indexed.length < candidates.length) candidates = indexed;
+    }
 
-      if (filters.city != null && a.city != filters.city) return false;
+    // These indexes contain exactly the matching airports, so where one is not
+    // the smallest, its condition is checked below.
+    if (countryCode != null) narrow(data.inCountry(countryCode));
+    if (continent != null) narrow(data.onContinent(continent));
+    if (type != null) narrow(data.ofType(type));
+    if (time != null) narrow(data.inTimeZone(time));
+    if (iata != null && iata.isNotEmpty) narrow([?data.byIata[iata]]);
+    if (icao != null && icao.isNotEmpty) narrow([?data.byIcao[icao]]);
 
-      if (filters.cityCode != null &&
-          a.cityCode != filters.cityCode!.trim().toUpperCase()) {
-        return false;
-      }
+    final timeZone = time == null ? null : currentTimeZoneName(time);
+    bool hasType(String value) => type == 'airport'
+        ? value.toLowerCase().contains('airport')
+        : value.toLowerCase() == type;
 
-      if (filters.faaCode != null &&
-          a.faaCode != filters.faaCode!.trim().toUpperCase()) {
-        return false;
-      }
-
-      if (filters.type != null) {
-        final filterType = filters.type!.trim().toLowerCase();
-        if (filterType == 'airport') {
-          if (!a.type.toLowerCase().contains('airport')) return false;
-        } else {
-          if (a.type.toLowerCase() != filterType) return false;
-        }
-      }
-
-      if (filters.hasScheduledService != null) {
-        if (a.scheduledService != filters.hasScheduledService!) return false;
-      }
-
-      if (filters.minRunwayFt != null) {
-        final runway = int.tryParse(a.runwayLength) ?? 0;
-        if (runway < filters.minRunwayFt!) return false;
-      }
-
-      return true;
-    }).toList();
+    return candidates.where(
+      (a) =>
+          (countryCode == null || a.countryCode == countryCode) &&
+          (continent == null || a.continent == continent) &&
+          (type == null || hasType(a.type)) &&
+          (timeZone == null || currentTimeZoneName(a.time) == timeZone) &&
+          (iata == null || a.iata == iata) &&
+          (icao == null || a.icao == icao) &&
+          (cityCode == null || a.cityCode == cityCode) &&
+          (faaCode == null || a.faaCode == faaCode) &&
+          (filters.city == null || a.city == filters.city) &&
+          (filters.airport == null || a.airport == filters.airport) &&
+          (filters.hasScheduledService == null ||
+              a.scheduledService == filters.hasScheduledService) &&
+          (filters.minRunwayFt == null ||
+              (a.runwayLengthFeet ?? 0) >= filters.minRunwayFt!) &&
+          (filters.elevationFt == null ||
+              a.elevationFeet == filters.elevationFt) &&
+          (filters.runwayLength == null ||
+              a.runwayLengthFeet == filters.runwayLength) &&
+          (filters.wikipedia == null || a.wikipedia == filters.wikipedia) &&
+          (filters.website == null || a.website == filters.website) &&
+          (filters.flightradar24Url == null ||
+              a.flightradar24Url == filters.flightradar24Url) &&
+          (filters.radarboxUrl == null ||
+              a.radarboxUrl == filters.radarboxUrl) &&
+          (filters.flightawareUrl == null ||
+              a.flightawareUrl == filters.flightawareUrl),
+    );
   }
 
   /// Provides up to 10 autocomplete suggestions, ranked like [search] without
@@ -436,7 +451,7 @@ class AirportData {
   /// ```
   static List<Airport> getAutocompleteSuggestions(String query) {
     if (query.length < 2 || query.length > 100) return [];
-    final index = DataLoader.searchIndex;
+    final index = DataLoader.dataset.searchIndex;
     return [
       for (final s in index.rank(query, limit: 10, fuzzy: false))
         index.airports[s.index],
@@ -454,19 +469,18 @@ class AirportData {
     'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
   ];
 
+  /// The airport's time zone. Its name stays as stored: merged zones such as
+  /// America/Yellowknife are still valid names for that place.
   static tz.Location _airportLocation(String code) {
-    final airport = _resolveAirport(code);
-    if (airport == null) {
-      throw ArgumentError('Airport not found for code: $code');
-    }
+    final airport = _requireAirport(code);
     if (!_timeZonesLoaded) {
       tzdata.initializeTimeZones();
       _timeZonesLoaded = true;
     }
     try {
-      return tz.getLocation(legacyTimeZones[airport.time] ?? airport.time);
+      return tz.getLocation(airport.time);
     } on tz.LocationNotFoundException {
-      throw ArgumentError(
+      throw AirportNotFoundException(
         "Unknown time zone '${airport.time}' for airport $code",
       );
     }
@@ -502,23 +516,6 @@ class AirportData {
     final local = tz.TZDateTime.from(date ?? DateTime.now(), location);
     final offset = local.timeZoneOffset.inSeconds;
 
-    // Trust the tz database's DST flag, so permanent offset changes (e.g.
-    // Moscow moving from +04 to +03 in October 2014) are not reported as DST.
-    // The one exception, kept for parity with airport-data-js, is a negative
-    // DST such as Morocco's Ramadan shift: the zone drops below its usual
-    // offset, and that usual offset is itself flagged as DST in the
-    // (rearguard) data, so the flag alone would report false.
-    tz.TZDateTime sample(int month) =>
-        tz.TZDateTime.from(DateTime.utc(local.year, month), location);
-    final jan = sample(1), jul = sample(7);
-    final usual = min(
-      jan.timeZoneOffset.inSeconds,
-      jul.timeZoneOffset.inSeconds,
-    );
-    final isDst =
-        local.timeZone.isDst ||
-        (offset < usual && jan.timeZone.isDst && jul.timeZone.isDst);
-
     final minutes = offset.abs() ~/ 60;
     final offsetString =
         '${offset < 0 ? '-' : '+'}${_pad(minutes ~/ 60)}:${_pad(minutes % 60)}';
@@ -533,7 +530,7 @@ class AirportData {
       time: timeString,
       utcOffset: offset / 3600,
       utcOffsetString: offsetString,
-      isDst: isDst,
+      isDst: isDaylightSaving(location, local),
       local: local,
     );
   }
@@ -572,11 +569,7 @@ class AirportData {
   /// print(links.wikipedia);
   /// ```
   static AirportLinks getAirportLinks(String code) {
-    final airport = _resolveAirport(code);
-
-    if (airport == null) {
-      throw ArgumentError('Airport not found for code: $code');
-    }
+    final airport = _requireAirport(code);
 
     return AirportLinks(
       website: airport.website.isNotEmpty ? airport.website : null,
@@ -597,7 +590,7 @@ class AirportData {
 
   /// Gets comprehensive statistics about airports in a specific country.
   ///
-  /// Throws if no airports are found for the given country code.
+  /// Throws an [AirportNotFoundException] if there are no airports for the given country code.
   ///
   /// ```dart
   /// final stats = AirportData.getAirportStatsByCountry('US');
@@ -605,13 +598,12 @@ class AirportData {
   /// print(stats.byType['large_airport']);
   /// ```
   static AirportCountryStats getAirportStatsByCountry(String countryCode) {
-    final code = countryCode.trim().toUpperCase();
-    final airports = DataLoader.loadAirports()
-        .where((a) => a.countryCode == code)
-        .toList();
+    final airports = DataLoader.dataset.inCountry(_countryCode(countryCode));
 
     if (airports.isEmpty) {
-      throw StateError('No airports found for country code: $countryCode');
+      throw AirportNotFoundException(
+        'No airports found for country code: $countryCode',
+      );
     }
 
     return _buildCountryStats(airports);
@@ -619,7 +611,7 @@ class AirportData {
 
   /// Gets comprehensive statistics about airports on a specific continent.
   ///
-  /// Throws if no airports are found for the given continent code.
+  /// Throws an [AirportNotFoundException] if there are no airports for the given continent code.
   ///
   /// ```dart
   /// final stats = AirportData.getAirportStatsByContinent('AS');
@@ -629,13 +621,14 @@ class AirportData {
   static AirportContinentStats getAirportStatsByContinent(
     String continentCode,
   ) {
-    final code = continentCode.trim().toUpperCase();
-    final airports = DataLoader.loadAirports()
-        .where((a) => a.continent == code)
-        .toList();
+    final airports = DataLoader.dataset.onContinent(
+      _continentCode(continentCode),
+    );
 
     if (airports.isEmpty) {
-      throw StateError('No airports found for continent code: $continentCode');
+      throw AirportNotFoundException(
+        'No airports found for continent code: $continentCode',
+      );
     }
 
     return _buildContinentStats(airports);
@@ -644,8 +637,9 @@ class AirportData {
   /// Gets the largest airports on a continent by runway length or elevation.
   ///
   /// [continentCode] is a 2-letter continent code.
-  /// [limit] is the maximum number of results (default 10).
-  /// [sortBy] is either 'runway' (default) or 'elevation'.
+  /// [limit] is the maximum number of results (1-1000, default 10).
+  /// [sortBy] is either 'runway' (default) or 'elevation'. Airports of equal
+  /// size keep the dataset order.
   ///
   /// ```dart
   /// final top5 = AirportData.getLargestAirportsByContinent('AS', 5, 'runway');
@@ -655,26 +649,30 @@ class AirportData {
     int limit = 10,
     String sortBy = 'runway',
   ]) {
-    final code = continentCode.trim().toUpperCase();
-    final airports = DataLoader.loadAirports()
-        .where((a) => a.continent == code)
-        .toList();
-
-    if (sortBy == 'elevation') {
-      airports.sort((a, b) {
-        final elevA = int.tryParse(a.elevationFt) ?? 0;
-        final elevB = int.tryParse(b.elevationFt) ?? 0;
-        return elevB.compareTo(elevA);
-      });
-    } else {
-      airports.sort((a, b) {
-        final runwayA = int.tryParse(a.runwayLength) ?? 0;
-        final runwayB = int.tryParse(b.runwayLength) ?? 0;
-        return runwayB.compareTo(runwayA);
-      });
+    final code = _continentCode(continentCode);
+    if (limit < 1 || limit > 1000) {
+      throw AirportValidationException(
+        'Invalid limit. Must be between 1 and 1000',
+      );
     }
-
-    return airports.take(limit).toList();
+    if (sortBy != 'runway' && sortBy != 'elevation') {
+      throw AirportValidationException(
+        "Invalid sortBy value. Must be 'runway' or 'elevation'",
+      );
+    }
+    final entries = [
+      for (final (i, a) in DataLoader.dataset.onContinent(code).indexed)
+        (
+          i,
+          a,
+          (sortBy == 'elevation' ? a.elevationFeet : a.runwayLengthFeet) ?? 0,
+        ),
+    ];
+    entries.sort((x, y) {
+      final bySize = y.$3.compareTo(x.$3);
+      return bySize != 0 ? bySize : x.$1.compareTo(y.$1);
+    });
+    return [for (final (_, airport, _) in entries.take(limit)) airport];
   }
 
   // =========================================================================
@@ -690,17 +688,12 @@ class AirportData {
   /// final airports = AirportData.getMultipleAirports(['SIN', 'LHR', 'JFK']);
   /// ```
   static List<Airport?> getMultipleAirports(List<String> codes) {
-    if (codes.isEmpty) return [];
-
-    // Ensure data is loaded
-    DataLoader.loadAirports();
-
-    return codes.map((code) => _resolveAirport(code)).toList();
+    return codes.map(_resolveAirport).toList();
   }
 
   /// Calculates distances between all pairs of airports in a list.
   ///
-  /// Requires at least 2 valid airport codes.
+  /// Requires 2 to 100 valid airport codes.
   ///
   /// ```dart
   /// final matrix = AirportData.calculateDistanceMatrix(['SIN', 'LHR', 'JFK']);
@@ -708,22 +701,20 @@ class AirportData {
   /// ```
   static DistanceMatrix calculateDistanceMatrix(List<String> codes) {
     if (codes.length < 2) {
-      throw ArgumentError(
+      throw AirportValidationException(
         'At least 2 airport codes are required for distance matrix',
       );
     }
 
-    // Ensure data is loaded
-    DataLoader.loadAirports();
-
-    final resolvedAirports = <String, Airport>{};
-    for (final code in codes) {
-      final airport = _resolveAirport(code);
-      if (airport == null) {
-        throw ArgumentError('Airport not found for code: $code');
-      }
-      resolvedAirports[code] = airport;
+    if (codes.length > 100) {
+      throw AirportValidationException(
+        'Too many codes for distance matrix. Maximum allowed is 100',
+      );
     }
+
+    final resolvedAirports = {
+      for (final code in codes) code: _requireAirport(code),
+    };
 
     final matrixAirports = codes.map((code) {
       final a = resolvedAirports[code]!;
@@ -744,7 +735,7 @@ class AirportData {
         } else {
           final a1 = resolvedAirports[code1]!;
           final a2 = resolvedAirports[code2]!;
-          final dist = _haversineDistance(
+          final dist = haversineDistance(
             a1.latitude,
             a1.longitude,
             a2.latitude,
@@ -760,8 +751,9 @@ class AirportData {
 
   /// Finds the single nearest airport to given coordinates.
   ///
-  /// Optionally filters by type and/or country code.
-  /// Returns the airport with a [distance] field populated in km.
+  /// Optionally considers only airports that match [filters]. Returns the airport
+  /// with its `distance` in km, or throws an [AirportNotFoundException] if no
+  /// airport matches the filters.
   ///
   /// ```dart
   /// final nearest = AirportData.findNearestAirport(1.35019, 103.994003);
@@ -772,21 +764,16 @@ class AirportData {
     double lon, [
     AirportFilter? filters,
   ]) {
-    var airports = DataLoader.loadAirports();
-
-    if (filters != null) {
-      airports = findAirports(filters);
-    }
-
-    if (airports.isEmpty) {
-      throw StateError('No airports match the given filters');
+    _checkCoordinates(lat, lon);
+    if (filters == null) {
+      final (airport, distance) = DataLoader.dataset.nearest(lat, lon)!;
+      return airport.copyWithDistance(_round2(distance));
     }
 
     Airport? nearest;
-    double minDist = double.infinity;
-
-    for (final airport in airports) {
-      final dist = _haversineDistance(
+    var minDist = double.infinity;
+    for (final airport in _matching(filters)) {
+      final dist = haversineDistance(
         lat,
         lon,
         airport.latitude,
@@ -797,8 +784,10 @@ class AirportData {
         nearest = airport;
       }
     }
-
-    return nearest!.copyWithDistance(double.parse(minDist.toStringAsFixed(2)));
+    if (nearest == null) {
+      throw AirportNotFoundException('No airports match the given filters');
+    }
+    return nearest.copyWithDistance(_round2(minDist));
   }
 
   // =========================================================================
@@ -807,7 +796,7 @@ class AirportData {
 
   /// Validates if an IATA code exists in the database.
   ///
-  /// The code is case-insensitive. Returns `false` for codes that are not 3 letters
+  /// The code is case-insensitive. Returns `false` for codes that are not 3 characters
   /// or that don't exist in the database.
   ///
   /// ```dart
@@ -816,9 +805,9 @@ class AirportData {
   /// ```
   static bool validateIataCode(String code) {
     final normalized = code.trim().toUpperCase();
-    if (!RegExp(r'^[A-Z]{3}$').hasMatch(normalized)) return false;
+    if (!_threeAlphanumerics.hasMatch(normalized)) return false;
 
-    return DataLoader.iataIndex.containsKey(normalized);
+    return DataLoader.dataset.byIata.containsKey(normalized);
   }
 
   /// Validates if an ICAO code exists in the database.
@@ -831,9 +820,9 @@ class AirportData {
   /// ```
   static bool validateIcaoCode(String code) {
     final normalized = code.trim().toUpperCase();
-    if (!RegExp(r'^[A-Z0-9]{4}$').hasMatch(normalized)) return false;
+    if (!_fourAlphanumerics.hasMatch(normalized)) return false;
 
-    return DataLoader.icaoIndex.containsKey(normalized);
+    return DataLoader.dataset.byIcao.containsKey(normalized);
   }
 
   /// Gets the count of airports matching the given filters.
@@ -849,9 +838,9 @@ class AirportData {
   /// ```
   static int getAirportCount([AirportFilter? filters]) {
     if (filters == null) {
-      return DataLoader.loadAirports().length;
+      return DataLoader.dataset.airports.length;
     }
-    return findAirports(filters).length;
+    return _matching(filters).length;
   }
 
   /// Checks if an airport has scheduled commercial service.
@@ -862,14 +851,35 @@ class AirportData {
   /// final operational = AirportData.isAirportOperational('SIN'); // true
   /// ```
   static bool isAirportOperational(String code) {
-    final airport = _resolveAirport(code);
-
-    if (airport == null) {
-      throw ArgumentError('Airport not found for code: $code');
-    }
-
-    return airport.scheduledService;
+    return _requireAirport(code).scheduledService;
   }
+
+  // =========================================================================
+  // LLM Tools
+  // =========================================================================
+
+  /// Runs one of the [tools.airportTools] by name, so a tool call from an LLM can
+  /// be dispatched in one line.
+  ///
+  /// [args] is the decoded JSON object the model produced. It is checked against
+  /// the tool's JSON Schema first. The result can be passed to `jsonEncode`:
+  /// airports are maps with the dataset's field names, where `elevation_ft` and
+  /// `runway_length` are numbers or null.
+  ///
+  /// Dates without a UTC offset are read as UTC.
+  ///
+  /// ```dart
+  /// AirportData.executeTool('search', {'query': 'New York', 'limit': 3});
+  /// AirportData.executeTool('getAirportByIata', {'iataCode': 'LHR'});
+  /// ```
+  ///
+  /// Throws an [AirportValidationException] if the tool is unknown or the
+  /// arguments do not match its schema, and whatever the function itself throws,
+  /// such as an [AirportNotFoundException] for an unknown code.
+  static Object? executeTool(
+    String name, [
+    Map<String, Object?> args = const {},
+  ]) => tools.executeTool(name, args);
 
   // =========================================================================
   // Private Helpers
@@ -877,51 +887,64 @@ class AirportData {
 
   /// Resolves an airport by trying IATA first, then ICAO.
   static Airport? _resolveAirport(String code) {
+    final data = DataLoader.dataset;
     final upperCode = code.trim().toUpperCase();
-    if (upperCode.isEmpty) return null;
-
-    // Ensure data is loaded
-    DataLoader.loadAirports();
-
-    // Try IATA first (3-letter codes)
-    final byIata = DataLoader.iataIndex[upperCode];
-    if (byIata != null) return byIata;
-
-    // Try ICAO (4-letter codes)
-    final byIcao = DataLoader.icaoIndex[upperCode];
-    if (byIcao != null) return byIcao;
-
-    return null;
+    return data.byIata[upperCode] ?? data.byIcao[upperCode];
   }
 
-  /// Calculates the great-circle distance between two points using the
-  /// Haversine formula.
-  ///
-  /// Returns distance in kilometers.
-  static double _haversineDistance(
-    double lat1,
-    double lon1,
-    double lat2,
-    double lon2,
-  ) {
-    const earthRadiusKm = 6371.0;
+  /// Like [_resolveAirport], but throws when there is no such airport.
+  static Airport _requireAirport(String code) =>
+      _resolveAirport(code) ??
+      (throw AirportNotFoundException('Airport not found for code: $code'));
 
-    final dLat = _degToRad(lat2 - lat1);
-    final dLon = _degToRad(lon2 - lon1);
+  static final _twoLetters = RegExp(r'^[A-Z]{2}$');
+  static final _threeLetters = RegExp(r'^[A-Z]{3}$');
+  // IATA codes are letters, but the dataset has one with a digit (YR6).
+  static final _threeAlphanumerics = RegExp(r'^[A-Z0-9]{3}$');
+  static final _fourAlphanumerics = RegExp(r'^[A-Z0-9]{4}$');
 
-    final a =
-        sin(dLat / 2) * sin(dLat / 2) +
-        cos(_degToRad(lat1)) *
-            cos(_degToRad(lat2)) *
-            sin(dLon / 2) *
-            sin(dLon / 2);
-
-    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
-
-    return earthRadiusKm * c;
+  /// Trims and uppercases [value], and throws [message] if it is not a [format].
+  static String _code(String value, RegExp format, String message) {
+    final code = value.trim().toUpperCase();
+    if (!format.hasMatch(code)) throw AirportValidationException(message);
+    return code;
   }
 
-  static double _degToRad(double deg) => deg * (pi / 180);
+  static String _countryCode(String value) => _code(
+    value,
+    _twoLetters,
+    "Invalid country code format. Please provide a 2-letter code, e.g. 'US'",
+  );
+
+  static String _continentCode(String value) => _code(
+    value,
+    _twoLetters,
+    "Invalid continent code format. Please provide a 2-letter code, e.g. 'AS'",
+  );
+
+  static void _checkCoordinates(double lat, double lon) {
+    // Written so that NaN fails too.
+    if (!(lat >= -90 && lat <= 90)) {
+      throw AirportValidationException(
+        'Invalid latitude. Must be between -90 and 90',
+      );
+    }
+    if (!(lon >= -180 && lon <= 180)) {
+      throw AirportValidationException(
+        'Invalid longitude. Must be between -180 and 180',
+      );
+    }
+  }
+
+  static void _checkLimit(int? limit) {
+    if (limit != null && limit < 1) {
+      throw AirportValidationException(
+        'Invalid limit. Must be a positive integer',
+      );
+    }
+  }
+
+  static double _round2(double value) => double.parse(value.toStringAsFixed(2));
 
   static AirportCountryStats _buildCountryStats(List<Airport> airports) {
     final byType = <String, int>{};
@@ -937,13 +960,13 @@ class AirportData {
 
       if (a.scheduledService) withScheduledService++;
 
-      final runway = int.tryParse(a.runwayLength);
+      final runway = a.runwayLengthFeet;
       if (runway != null && runway > 0) {
         totalRunway += runway;
         runwayCount++;
       }
 
-      final elevation = int.tryParse(a.elevationFt);
+      final elevation = a.elevationFeet;
       if (elevation != null) {
         totalElevation += elevation;
         elevationCount++;
@@ -984,13 +1007,13 @@ class AirportData {
 
       if (a.scheduledService) withScheduledService++;
 
-      final runway = int.tryParse(a.runwayLength);
+      final runway = a.runwayLengthFeet;
       if (runway != null && runway > 0) {
         totalRunway += runway;
         runwayCount++;
       }
 
-      final elevation = int.tryParse(a.elevationFt);
+      final elevation = a.elevationFeet;
       if (elevation != null) {
         totalElevation += elevation;
         elevationCount++;

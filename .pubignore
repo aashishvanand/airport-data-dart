@@ -4,5 +4,21 @@ data/
 # Don't publish tool scripts
 tool/
 
-# Dart tooling
+# Dart tooling (this file replaces .gitignore for pub)
 .dart_tool/
+build/
+coverage/
+pubspec.lock
+
+# Repository configuration
+.claude/
+.github/
+.coderabbit.yaml
+.snyk
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db

@@ -144,8 +144,10 @@ class DistanceMatrixAirport {
   };
 }
 
-/// Filters for advanced airport search.
+/// Filters for advanced airport search. An airport must match every filter
+/// that is set.
 class AirportFilter {
+  /// Creates an [AirportFilter].
   const AirportFilter({
     this.countryCode,
     this.continent,
@@ -155,12 +157,32 @@ class AirportFilter {
     this.city,
     this.cityCode,
     this.faaCode,
+    this.iata,
+    this.icao,
+    this.time,
+    this.airport,
+    this.elevationFt,
+    this.runwayLength,
+    this.wikipedia,
+    this.website,
+    this.flightradar24Url,
+    this.radarboxUrl,
+    this.flightawareUrl,
   });
 
+  /// 2-letter ISO country code, case-insensitive.
   final String? countryCode;
+
+  /// 2-letter continent code, case-insensitive.
   final String? continent;
+
+  /// Airport type, or 'airport' for large, medium and small airports.
   final String? type;
+
+  /// Whether the airport has scheduled commercial service.
   final bool? hasScheduledService;
+
+  /// Minimum length of the longest runway in feet.
   final int? minRunwayFt;
 
   /// Exact city name (use `AirportData.getAirportsByCity` for a
@@ -172,4 +194,37 @@ class AirportFilter {
 
   /// FAA location identifier (e.g. "80F"), case-insensitive.
   final String? faaCode;
+
+  /// IATA code, case-insensitive. An empty string matches airports without one.
+  final String? iata;
+
+  /// ICAO code, case-insensitive. An empty string matches airports without one.
+  final String? icao;
+
+  /// IANA time zone. Retired spellings work too ("Europe/Kiev").
+  final String? time;
+
+  /// Exact airport name (use `AirportData.searchByName` for a partial match).
+  final String? airport;
+
+  /// Exact elevation in feet.
+  final num? elevationFt;
+
+  /// Exact length of the longest runway in feet.
+  final num? runwayLength;
+
+  /// Exact Wikipedia URL. An empty string matches airports without one.
+  final String? wikipedia;
+
+  /// Exact website URL. An empty string matches airports without one.
+  final String? website;
+
+  /// Exact Flightradar24 URL.
+  final String? flightradar24Url;
+
+  /// Exact RadarBox URL.
+  final String? radarboxUrl;
+
+  /// Exact FlightAware URL.
+  final String? flightawareUrl;
 }

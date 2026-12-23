@@ -21,3 +21,4 @@ dev_dependencies:
 
 false_secrets:
   - /lib/src/airport_data_embedded.dart
+  - /lib/src/airport_data_embedded_lite.dart

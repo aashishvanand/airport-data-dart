@@ -64,6 +64,10 @@ class Airport {
 
   /// UTC offset in hours. A July snapshot that ignores daylight saving time;
   /// use `AirportData.getUtcOffset` for the offset at a given moment.
+  @Deprecated(
+    'A July snapshot that ignores daylight saving time. '
+    'Use AirportData.getUtcOffset instead.',
+  )
   final num utc;
 
   /// 2-letter ISO country code.
@@ -81,7 +85,8 @@ class Airport {
   /// Longitude coordinate.
   final double longitude;
 
-  /// Elevation in feet (may be empty string in source data).
+  /// Elevation in feet as text, empty when unknown. See [elevationFeet] for the
+  /// number.
   final String elevationFt;
 
   /// Airport type (large_airport, medium_airport, small_airport, heliport, seaplane_base).
@@ -96,7 +101,8 @@ class Airport {
   /// Official airport website URL.
   final String website;
 
-  /// Longest runway length in feet (may be empty string in source data).
+  /// Longest runway length in feet as text, empty when unknown. See
+  /// [runwayLengthFeet] for the number.
   final String runwayLength;
 
   /// FlightRadar24 tracking URL.
@@ -121,6 +127,12 @@ class Airport {
 
   /// Optional distance field populated by proximity searches.
   final double? distance;
+
+  /// Elevation in feet, or null when unknown.
+  num? get elevationFeet => num.tryParse(elevationFt);
+
+  /// Longest runway length in feet, or null when unknown.
+  num? get runwayLengthFeet => num.tryParse(runwayLength);
 
   /// Creates a copy of this airport with an optional distance field.
   Airport copyWithDistance(double distance) {
@@ -201,13 +213,21 @@ class Airport {
   @override
   String toString() => 'Airport($iata/$icao: $airport)';
 
+  /// Airports are equal when their codes and coordinates are. ICAO alone is not
+  /// enough: more than 1,200 airports have none, and a few have no code at all.
+  /// [distance] is not compared, so a proximity result equals the same airport
+  /// from a code lookup.
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is Airport &&
           runtimeType == other.runtimeType &&
-          icao == other.icao;
+          iata == other.iata &&
+          icao == other.icao &&
+          faaCode == other.faaCode &&
+          latitude == other.latitude &&
+          longitude == other.longitude;
 
   @override
-  int get hashCode => icao.hashCode;
+  int get hashCode => Object.hash(iata, icao, faaCode, latitude, longitude);
 }
